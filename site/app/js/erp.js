@@ -44,14 +44,14 @@ function bindGrid(id){
     if(IS_TOUCH)g.opt.open(tr.dataset.id)});
   t.tBodies[0].addEventListener('dblclick',e=>{const tr=e.target.closest('tr');if(tr){window.getSelection()?.removeAllRanges();g.opt.open(tr.dataset.id)}});
 }
-function sortGrid(id,k){const g=GRIDS[id];if(g.sort===k)g.dir*=-1;else{g.sort=k;g.dir=1}render()}
+function sortGrid(id,k){const g=GRIDS[id];if(g.sort===k)g.dir*=-1;else{g.sort=k;g.dir=1}g.opt?.rerender?g.opt.rerender():render()}
 function selected(id,what){const g=GRIDS[id];if(!g?.sel){toast(`먼저 표에서 ${what||'행'}을 선택하세요`);return null}return g.sel}
 function gridCSV(id){
   const g=GRIDS[id];if(!g)return;
   const cols=g.cols.filter(c=>c.csv!==false);
   const cell=(c,r)=>{const v=c.csvVal?c.csvVal(r):c.val?c.val(r):r[c.k];return'"'+String(v??'').replace(/"/g,'""')+'"'};
   const text='\ufeff'+[cols.map(c=>'"'+c.label+'"').join(','),...g.rows.map(r=>cols.map(c=>cell(c,r)).join(','))].join('\r\n');
-  download(`deblanc_${({orders:'수주',customers:'고객',items:'품목'})[id]||id}_${todayStr()}.csv`,text,'text/csv');
+  download(`deblanc_${({orders:'수주',customers:'고객',items:'품목',drill:'대시보드_상세',dashItems:'품목별_집계'})[id]||id}_${todayStr()}.csv`,text,'text/csv');
 }
 function screen(title,sub,panel,body){
   $('#main').innerHTML=`<div class="toolbar"><h2>${title}</h2><span class="muted small">${sub||''}</span></div>${panel}<div class="card grid-card">${body}</div>`;

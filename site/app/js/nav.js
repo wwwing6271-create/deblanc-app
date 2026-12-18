@@ -23,5 +23,5 @@ function refreshDatalists(){
   const sup=codeNames('supplier');$('#dlCategories').innerHTML=codeNames('category').map(s=>`<option value="${esc(s)}">`).join('');
   $('#dlSuppliers').innerHTML=sup.map(s=>`<option value="${esc(s)}">`).join('');
 }
-function openModal(html){$('#modal').innerHTML=html;$('#modalBg').classList.add('on')}
+function openModal(html){$('#modal').classList.remove('wide');$('#modal').innerHTML=html;$('#modalBg').classList.add('on')}
 function closeModal(){$('#modalBg').classList.remove('on')}
