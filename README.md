@@ -5,3 +5,7 @@
 
 데이터와 로그인은 Supabase가 담당하고, 보안 규칙(RLS + 2단계 인증)은 `setup/1_데이터베이스_설정.sql`에 있습니다.
 `site/app/js/config.js`의 키는 공개용(publishable) 키입니다. secret/service_role 키는 절대 넣지 마세요.
+
+## 배포 참고
+- 저장소는 공개(Public)로 둔다. Netlify 무료 요금제는 비공개 저장소에서 팀 멤버로 인식된 커밋만 빌드한다.
+- 비밀 키(service_role/secret)는 절대 넣지 않는다. config.js의 publishable 키는 공개용이다.
