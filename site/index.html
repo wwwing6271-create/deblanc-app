@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DEBLANC</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Noto+Serif+KR:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="app/style.css">
+</head>
+<body class="locked">
+<div id="auth"></div>
+<aside class="side">
+  <div class="brand">
+    <div class="logo">DEBLANC</div>
+    <div class="tag">Sales &amp; Delivery</div>
+  </div>
+  <nav id="nav"></nav>
+  <div class="side-foot">
+    <div id="fileNote"></div>
+    <div class="backup-note" id="backupNote"></div>
+  </div>
+</aside>
+<main id="main"></main>
+<div class="modal-bg" id="modalBg"><div class="modal" id="modal"></div></div>
+<div id="tip"></div>
+<div class="toast" id="toast"></div>
+<datalist id="dlItems"></datalist>
+<datalist id="dlSuppliers"></datalist>
+
+<script src="app/vendor/supabase.js"></script>
+<script src="app/js/config.js"></script>
+<script src="app/js/data.js"></script>
+<script src="app/js/util.js"></script>
+<script src="app/js/nav.js"></script>
+<script src="app/js/dashboard.js"></script>
+<script src="app/js/ews.js"></script>
+<script src="app/js/orders.js"></script>
+<script src="app/js/customers.js"></script>
+<script src="app/js/items.js"></script>
+<script src="app/js/shipping.js"></script>
+<script src="app/js/settings.js"></script>
+<script src="app/js/cloud.js"></script>
+<script src="app/js/main.js"></script>
+</body>
+</html>
