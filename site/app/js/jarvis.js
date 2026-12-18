@@ -15,8 +15,9 @@ function jvMap(){
 }
 function jvPseudo(text){ // 질문 속 고객 이름·SNS 아이디를 번호로
   const m=JV.map||jvMap();let t=String(text);
-  const keys=[];m.list.forEach(c=>{if(c.name&&c.name.length>=2)keys.push([c.name,m.toCode[c.id]]);if(c.handle&&c.handle.length>=3)keys.push([c.handle,m.toCode[c.id]]);if(c.phone&&c.phone.replace(/\D/g,'').length>=8)keys.push([c.phone,m.toCode[c.id]])});
+  const keys=[];m.list.forEach(c=>{if(c.name&&c.name.length>=2)keys.push([c.name,m.toCode[c.id]]);if(c.handle&&c.handle.length>=3)keys.push([c.handle,m.toCode[c.id]]);if(c.phone&&c.phone.replace(/\D/g,'').length>=8)keys.push([c.phone,m.toCode[c.id]]);if(c.customs&&c.customs.length>=6)keys.push([c.customs,m.toCode[c.id]])});
   keys.sort((a,b)=>b[0].length-a[0].length).forEach(([k,v])=>{t=t.split(k).join(v)});
+  t=t.replace(/\bP\d{12}\b/gi,'(통관부호)'); // 등록 안 된 통관부호도 보내지 않음
   return t;
 }
 const jvReal=text=>String(text??'').replace(/\bC\d{3}\b/g,k=>{const n=JV.map?.toName[k];return n?`${n}(${k})`:k});

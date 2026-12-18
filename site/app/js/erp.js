@@ -119,12 +119,13 @@ function renderOrders(){
 }
 
 /* =================== 고객 조회 =================== */
-const SC_DEFAULT=()=>({name:'',phone:'',handle:'',channel:'',open:'',lastFrom:'',lastTo:'',del:'N'});
+const SC_DEFAULT=()=>({name:'',phone:'',handle:'',customs:'',channel:'',open:'',lastFrom:'',lastTo:'',del:'N'});
 let SC=SC_DEFAULT();
 const SC_FIELDS=()=>[
   {k:'name',label:'이름'},
   {k:'phone',label:'연락처'},
   {k:'handle',label:'SNS 아이디'},
+  {k:'customs',label:'통관부호',type:'select',options:[['','전체'],['y','등록됨'],['n','미등록']]},
   {k:'channel',label:'주 채널',type:'select',options:[['','전체'],...CHANNELS]},
   {k:'open',label:'진행 중 주문',type:'select',options:[['','전체'],['y','있음'],['risk','납기 지연·임박 있음'],['n','없음']]},
   {k:'last',label:'최근 주문일',type:'daterange'},
@@ -134,7 +135,7 @@ function custStats(c){const os=DB.orders.filter(o=>o.customerId===c.id&&!isCance
 function renderCustomers(){
   const s=SC;
   const rows=delSrc('customers',s.del??'N').map(c=>({...c,...custStats(c)})).filter(c=>
-    has(c.name,s.name)&&has(c.phone,s.phone)&&has(c.handle,s.handle)&&(!s.channel||c.channel===s.channel)&&
+    has(c.name,s.name)&&has(c.phone,s.phone)&&has(c.handle,s.handle)&&(!s.customs||(s.customs==='y'?!!c.customs:!c.customs))&&(!s.channel||c.channel===s.channel)&&
     (!s.open||(s.open==='y'?c.open>0:s.open==='n'?c.open===0:c.risk>0))&&
     (!s.lastFrom||c.last>=s.lastFrom)&&(!s.lastTo||(c.last&&c.last<=s.lastTo)));
   const cols=[
@@ -142,6 +143,7 @@ function renderCustomers(){
     {k:'phone',label:'연락처'},
     {k:'channel',label:'채널',cls:'small'},
     {k:'handle',label:'SNS',cls:'small muted'},
+    {k:'customs',label:'통관부호',cls:'small mono'},
     {k:'n',label:'구매 건수',n:1},
     {k:'total',label:'누적 구매액',n:1,render:r=>won(r.total)},
     {k:'profit',label:'누적 이익',n:1,render:r=>won(r.profit)},
@@ -162,7 +164,7 @@ function custDetail(id){
   const c=cust(id);if(!c)return;const st=custStats(c);
   const os=DB.orders.filter(o=>o.customerId===id).sort((a,b)=>b.date.localeCompare(a.date));
   openModal(`<h2>고객 상세 · ${esc(c.name)} <button onclick="closeModal()">닫기</button></h2>
-  ${detailGrid([['이름',esc(c.name)],['연락처',esc(c.phone)],['주 채널',esc(c.channel)],['SNS 아이디',esc(c.handle)],['주소',esc(c.address)],['등록일',fmtDate(c.createdAt)],['메모',esc(c.memo)]])}
+  ${detailGrid([['이름',esc(c.name)],['연락처',esc(c.phone)],['주 채널',esc(c.channel)],['SNS 아이디',esc(c.handle)],['개인통관고유부호',esc(c.customs)],['주소',esc(c.address)],['등록일',fmtDate(c.createdAt)],['메모',esc(c.memo)]])}
   <div class="mini-kpis"><div><span>구매 건수</span><b>${st.n}건</b></div><div><span>누적 구매액</span><b>${won(st.total)}</b></div><div><span>누적 이익</span><b>${won(st.profit)}</b></div><div><span>진행 중</span><b>${st.open}건</b></div></div>
   <h3>주문 내역 <span class="muted small">행을 ${IS_TOUCH?'누르면':'더블클릭하면'} 수주 상세</span></h3>
   ${os.length?`<div class="grid-wrap short"><table class="grid"><thead><tr><th>주문번호</th><th>주문일</th><th>품목</th><th class="n">판매액</th><th class="n">이익</th><th>진행상황</th><th>납기</th><th>안내</th></tr></thead><tbody>

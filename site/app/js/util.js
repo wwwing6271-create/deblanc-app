@@ -55,7 +55,7 @@ const DEL_COL={k:'deletedAt',label:'삭제',render:r=>r.deleted==='Y'?`<span cla
 function trashModal(kind,id){
   const x=inTrash(kind,id);if(!x)return;
   const rows=kind==='orders'?[['주문번호',esc(x.no)],['주문일',fmtDate(x.date)],['고객',esc(custName(x.customerId))],['품목',esc(oItems(x))],['판매액',won(oSales(x))],['진행상황',esc(x.status)]]
-    :kind==='customers'?[['이름',esc(x.name)],['연락처',esc(x.phone)],['채널',esc(x.channel)],['SNS',esc(x.handle)],['메모',esc(x.memo)]]
+    :kind==='customers'?[['이름',esc(x.name)],['연락처',esc(x.phone)],['통관부호',esc(x.customs)],['채널',esc(x.channel)],['SNS',esc(x.handle)],['메모',esc(x.memo)]]
     :kind==='costs'?[['이름',esc(x.name)],['분류',esc(x.category)],['금액',won(x.amount)],['주기',x.cycle==='once'?'한 번':'매월'],['기간',`${esc(x.from)} ~ ${esc(x.to||'계속')}`]]
     :[['브랜드',esc(x.brand)],['품목명',esc(x.name)],['분류',esc(x.category)],['공급처',esc(x.supplier)],['기본 판매가',won(x.price)]];
   openModal(`<h2>삭제된 ${KIND_NAME[kind]} <button onclick="closeModal()">닫기</button></h2>

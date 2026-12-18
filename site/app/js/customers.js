@@ -7,6 +7,7 @@ function custModal(id){
    <label class="f">연락처<input id="cPhone" value="${esc(c.phone||'')}"></label>
    <label class="f">주 채널<select id="cCh">${CHANNELS.map(s=>`<option ${c.channel===s?'selected':''}>${s}</option>`).join('')}</select></label>
    <label class="f">SNS 아이디<input id="cHandle" value="${esc(c.handle||'')}" placeholder="@아이디"></label>
+   <label class="f">개인통관고유부호<input id="cCustoms" value="${esc(c.customs||'')}" placeholder="P로 시작하는 13자리" maxlength="13" autocomplete="off" style="text-transform:uppercase"></label>
    <label class="f" style="grid-column:span 2">주소<input id="cAddr" value="${esc(c.address||'')}"></label>
    <label class="f" style="grid-column:span 2">메모<textarea id="cMemo" rows="3">${esc(c.memo||'')}</textarea></label>
   </div><div class="foot"><button onclick="closeModal()">취소</button><button class="primary" onclick="saveCust('${id||''}')">저장</button></div>`);
@@ -14,7 +15,9 @@ function custModal(id){
 function saveCust(id){
   const name=$('#cName').value.trim();if(!name){alert('이름을 입력해주세요');return}
   if(DB.customers.some(c=>c.name===name&&c.id!==id)&&!confirm('같은 이름의 고객이 이미 있어요. 그래도 저장할까요?'))return;
-  const v={name,phone:$('#cPhone').value.trim(),channel:$('#cCh').value,handle:$('#cHandle').value.trim(),address:$('#cAddr').value.trim(),memo:$('#cMemo').value.trim()};
+  const customs=$('#cCustoms').value.replace(/\s/g,'').toUpperCase();
+  if(customs&&!/^P\d{12}$/.test(customs)&&!confirm('통관부호는 보통 P와 숫자 12자리예요. 이대로 저장할까요?'))return;
+  const v={customs,name,phone:$('#cPhone').value.trim(),channel:$('#cCh').value,handle:$('#cHandle').value.trim(),address:$('#cAddr').value.trim(),memo:$('#cMemo').value.trim()};
   if(id)Object.assign(cust(id),v);else DB.customers.push({id:uid(),createdAt:todayStr(),...v});
   save();closeModal();render();
 }

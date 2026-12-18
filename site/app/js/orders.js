@@ -22,12 +22,13 @@ function orderModal(id,presetCustomer){
     <label class="f">현재 예상 납기<input type="date" id="oExp" value="${o.expectedDate||''}" title="비우면 약속한 납기를 사용해요"><span class="f-note">비우면 약속 납기 사용</span></label>
     <label class="f">결제<select id="oPay">${PAY.map(s=>`<option ${o.pay===s?'selected':''}>${s}</option>`).join('')}</select></label>
     <label class="f">배송 구분<select id="oShip">${(o.ship&&!SHIPS.includes(o.ship)?[o.ship,...SHIPS]:o.ship?SHIPS:['',...SHIPS]).map(s=>`<option value="${esc(s)}" ${o.ship===s?'selected':''}>${s?esc(s):'-'}</option>`).join('')}</select></label>
+    <label class="f">고객 통관부호<input id="oCustoms" value="${esc(c?.customs||'')}" placeholder="P로 시작하는 13자리" maxlength="13" autocomplete="off" style="text-transform:uppercase"></label>
     <label class="f">택배사<select id="oCourier"><option value="">-</option>${COURIERS.map(c=>`<option ${o.courier===c.name?'selected':''}>${c.name}</option>`).join('')}</select></label>
     <label class="f">송장번호<input id="oInv" value="${esc(o.invoice||'')}"></label>
-    <label class="f">메모<input id="oMemo" value="${esc(o.memo||'')}" placeholder="사이즈, 색상, 요청사항 등"></label>
+    <label class="f" style="grid-column:1/-1">메모<input id="oMemo" value="${esc(o.memo||'')}" placeholder="사이즈, 색상, 요청사항 등"></label>
   </div>
   <div class="foot">${id?`<button onclick="histModal('${id}')">안내 이력</button>`:''}<button onclick="closeModal()">취소</button><button class="primary" onclick="saveOrder()">저장</button></div>`);
-  $('#oCust').addEventListener('change',()=>{const m=DB.customers.find(c=>c.name===$('#oCust').value.trim());if(m){$('#oPhone').value=m.phone||'';if(m.channel)$('#oChannel').value=m.channel}});
+  $('#oCust').addEventListener('change',()=>{const m=DB.customers.find(c=>c.name===$('#oCust').value.trim());if(m){$('#oPhone').value=m.phone||'';$('#oCustoms').value=m.customs||'';if(m.channel)$('#oChannel').value=m.channel}});
   renderLines();
 }
 function renderLines(){
@@ -55,6 +56,7 @@ function saveOrder(){
   let c=DB.customers.find(x=>x.name===cname);
   if(!c){c={id:uid(),name:cname,phone:$('#oPhone').value.trim(),channel:$('#oChannel').value,handle:'',address:'',memo:'',createdAt:todayStr()};DB.customers.push(c)}
   else if(!c.phone&&$('#oPhone').value.trim())c.phone=$('#oPhone').value.trim();
+  {const cu=$('#oCustoms').value.replace(/\s/g,'').toUpperCase();if(cu&&cu!==c.customs){if(c.customs&&!confirm(`${c.name} 고객의 통관부호를 ${cu}(으)로 바꿀까요?`)){}else c.customs=cu}}
   o.customerId=c.id;o.date=$('#oDate').value||todayStr();o.channel=$('#oChannel').value;o.status=$('#oStatus').value;o.promisedDate=$('#oProm').value;o.expectedDate=$('#oExp').value;o.pay=$('#oPay').value;o.ship=$('#oShip').value;o.courier=$('#oCourier').value;o.invoice=$('#oInv').value.trim();o.memo=$('#oMemo').value.trim();
   let added=0;o.lines.forEach(l=>addCode('supplier',l.supplier));
   o.lines.forEach(l=>{l.name=l.name.trim();l.brand=(l.brand||'').trim();l.qty=num(l.qty)||1;l.cost=num(l.cost);l.price=num(l.price);
