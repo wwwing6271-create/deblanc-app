@@ -349,3 +349,27 @@ body.preview .side{top:34px}
   .mc-val{font-size:0}.mc-val.max{font-size:10px}
   .trend-sum .big{font-size:30px}
 }
+/* ================= 납기 EWS ================= */
+.ews-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin-bottom:22px}
+.ews-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 18px 14px;cursor:pointer;display:flex;flex-direction:column;gap:4px;outline:none;transition:border-color .15s,background .15s}
+.ews-card:hover,.ews-card:focus-visible{background:var(--surface-2);border-color:var(--text3)}
+.ews-card.on{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.ews-h{font-size:12px;color:var(--text2);letter-spacing:.04em;display:flex;align-items:center;gap:6px}
+.ews-h::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--text3)}
+.ews-card.crit .ews-h::before{background:var(--critical)}.ews-card.warn .ews-h::before{background:#c9a45c}.ews-card.good .ews-h::before{background:var(--good)}
+.ews-v{font-family:var(--serif);font-size:32px;font-weight:500;line-height:1.15;font-variant-numeric:lining-nums tabular-nums}
+.ews-v small{font-family:var(--sans);font-size:13px;color:var(--text2);margin-left:3px}
+.ews-card.crit .ews-v{color:var(--critical)}.ews-card.warn .ews-v{color:var(--warn)}
+.ews-a{font-size:12px;color:var(--text2)}
+.ews-c{margin-top:8px;padding-top:8px;border-top:1px solid var(--line-2);font-size:11px;color:var(--text2);line-height:1.5}
+.ews-c span{display:inline-block;font-size:10px;padding:1px 6px;border-radius:3px;background:var(--text);color:#fff;margin-right:6px}
+.ews-mc .mc-x{font-size:11px}
+.hs-list{display:flex;flex-direction:column;gap:10px}
+.hs{display:grid;grid-template-columns:minmax(70px,120px) minmax(0,1fr) 44px;gap:12px;align-items:center;font-size:13px}
+.hs-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hs-bar{display:flex;height:14px;gap:2px;border-radius:3px;overflow:hidden;min-width:6px}
+.hs-bar i{display:block;min-width:4px;cursor:pointer}.hs-bar i:hover{opacity:.8}
+.hs-v{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.hs-wrap{width:100%}
+@media (max-width:1300px){.ews-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:700px){.ews-cards{grid-template-columns:1fr 1fr}.ews-v{font-size:26px}}
