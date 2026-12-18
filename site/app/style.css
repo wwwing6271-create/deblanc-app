@@ -77,11 +77,13 @@ input::placeholder,textarea::placeholder{color:var(--text3)}
 input[type=checkbox]{accent-color:var(--text);width:15px;height:15px}
 textarea{width:100%;resize:vertical;line-height:1.7}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:11px;letter-spacing:.04em;color:var(--text2)}
-label.f input,label.f select,label.f textarea{font-size:14px;letter-spacing:0;color:var(--text)}
+label.f input,label.f select,label.f textarea{font-size:14px;letter-spacing:0;color:var(--text);min-width:0;box-sizing:border-box}
+label.f input:not([type=checkbox]),label.f select,label.f textarea{width:100%}
+label.f input:not([type=checkbox]),label.f select{height:38px}
 .grid2,.grid3,.grid4{display:grid;gap:16px}
 .grid2{grid-template-columns:repeat(2,1fr)}
 .grid3{grid-template-columns:repeat(3,1fr)}
-.grid4{grid-template-columns:repeat(4,1fr)}
+.grid4{grid-template-columns:repeat(4,minmax(0,1fr))}
 
 /* ---------- 표 ---------- */
 table{width:100%;border-collapse:collapse;font-size:13px}
@@ -241,3 +243,4 @@ table.grid td,table.grid th{padding-left:8px;padding-right:8px}
 @media (max-width:900px){nav button{white-space:nowrap;flex:none}}
 .preview-bar{position:sticky;top:0;z-index:30;background:var(--text);color:#f7f5f1;text-align:center;font-size:12px;letter-spacing:.02em;padding:8px 16px}
 body.preview .side{top:34px}
+.f-note{font-size:11px;color:var(--text3);letter-spacing:0;margin-top:-2px}

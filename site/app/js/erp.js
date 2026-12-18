@@ -58,7 +58,7 @@ function screen(title,sub,panel,body){
 }
 
 /* =================== 수주 조회 =================== */
-const SO_DEFAULT=()=>({dateFrom:monthsAgo(3),dateTo:'',no:'',cust:'',item:'',supplier:'',status:'진행중',pay:'',channel:'',alert:''});
+const SO_DEFAULT=()=>({dateFrom:monthsAgo(3),dateTo:'',no:'',cust:'',item:'',supplier:'',status:'진행중',pay:'',ship:'',channel:'',alert:''});
 let SO=SO_DEFAULT();
 const SO_FIELDS=()=>[
   {k:'date',label:'주문일',type:'daterange'},
@@ -68,6 +68,7 @@ const SO_FIELDS=()=>[
   {k:'supplier',label:'공급처',type:'select',options:[['','전체'],...codeNames('supplier',true)]},
   {k:'status',label:'진행상황',type:'select',options:[['','전체'],['진행중','진행 중(배송 전)'],...STATUSES]},
   {k:'pay',label:'결제',type:'select',options:[['','전체'],...PAY]},
+  {k:'ship',label:'배송 구분',type:'select',options:[['','전체'],...codeNames('ship',true)]},
   {k:'channel',label:'판매 채널',type:'select',options:[['','전체'],...CHANNELS]},
   {k:'alert',label:'납기 경보',type:'select',options:[['','전체'],['late','지연'],['soon','임박'],['risk','지연+임박'],['nodate','납기 미정']]}
 ];
@@ -82,6 +83,7 @@ function filterOrders(s){
     if(!has(o.lines.map(l=>l.supplier||'').join(' '),s.supplier))return false;
     if(s.status==='진행중'?!OPEN_STATUSES.includes(o.status):(s.status&&o.status!==s.status))return false;
     if(s.pay&&o.pay!==s.pay)return false;
+    if(s.ship&&o.ship!==s.ship)return false;
     if(s.channel&&o.channel!==s.channel)return false;
     if(s.alert){const l=ews(o).level;if(s.alert==='risk'?!['late','soon'].includes(l):l!==s.alert)return false}
     return true;
@@ -100,6 +102,7 @@ function renderOrders(){
     {k:'_sales',label:'판매액',n:1,render:r=>won(r._sales)},
     {k:'_profit',label:'이익',n:1,val:r=>r._sales-r._cost,render:r=>`<span class="${r._sales-r._cost<0?'neg':''}">${won(r._sales-r._cost)}</span>`,csvVal:r=>r._sales-r._cost},
     {k:'_margin',label:'마진',n:1,val:r=>r._sales?(r._sales-r._cost)/r._sales:0,render:r=>pct(r._sales-r._cost,r._sales),csvVal:r=>pct(r._sales-r._cost,r._sales)},
+    {k:'ship',label:'배송',cls:'small'},
     {k:'pay',label:'결제',cls:'small'},
     {k:'status',label:'진행상황',render:r=>`<span class="st">${r.status}</span>`},
     {k:'_due',label:'예상 납기',render:r=>`${fmtDate(r._due)} ${ewsBadge(r)}`,csvVal:r=>r._due}

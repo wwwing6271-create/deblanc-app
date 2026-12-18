@@ -42,7 +42,7 @@ function loadSample(){
   const d=n=>{const t=new Date();t.setDate(t.getDate()+n);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
   const C=[['김지은','010-1234-5678','인스타그램','@jieun_k'],['박서연','010-2222-3333','스레드','@sy.park'],['이민정','010-4444-5555','블로그',''],['최유나','010-6666-7777','인스타그램','@yuna.c']].map(([name,phone,channel,handle])=>({id:uid(),name,phone,channel,handle,address:'',memo:'',createdAt:d(-60)}));
   DB.customers.push(...C);
-  const mk=(ci,date,lines,status,prom,exp,extra={})=>{const o={id:uid(),date:d(date),customerId:C[ci].id,channel:C[ci].channel,lines,status,pay:'완납',promisedDate:prom==null?'':d(prom),expectedDate:exp==null?'':d(exp),courier:'',invoice:'',memo:'',history:[],...extra};o.no=nextOrderNo(o.date);
+  const mk=(ci,date,lines,status,prom,exp,extra={})=>{const o={id:uid(),date:d(date),customerId:C[ci].id,channel:C[ci].channel,lines,status,pay:'완납',ship:lines.some(l=>/국내/.test(l.supplier))?'국내배송':'해외배송',promisedDate:prom==null?'':d(prom),expectedDate:exp==null?'':d(exp),courier:'',invoice:'',memo:'',history:[],...extra};o.no=nextOrderNo(o.date);
     o.lines.forEach(l=>{addCode('supplier',l.supplier);let it=DB.items.find(x=>x.name===l.name&&x.brand===l.brand);if(!it){it={id:uid(),name:l.name,brand:l.brand,category:'',cost:l.cost,price:l.price,supplier:l.supplier,memo:'',auto:true};DB.items.push(it)}l.itemId=it.id});DB.orders.push(o)};
   const L=(brand,name,cost,price,supplier,qty=1)=>({brand,name,cost,price,supplier,qty});
   mk(0,-40,[L('CHANEL','클래식 플랩백 미디움',13800000,15200000,'파리 바이어 A')],'통관중',-3,null);

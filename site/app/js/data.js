@@ -17,6 +17,7 @@ let STATUSES=DEFAULT_STATUS.map(s=>s.name);
 let OPEN_STATUSES=DEFAULT_STATUS.filter(s=>s.type==='open'||s.type==='ready').map(s=>s.name);
 let CHANNELS=['인스타그램','스레드','블로그','지인/기타'];
 let PAY=['미입금','예약금','완납'];
+let SHIPS=['국내배송','해외배송'];
 let STATUS_DESC=Object.fromEntries(DEFAULT_STATUS.map(s=>[s.name,s.desc]));
 /* 택배사: 조회 링크 + 스마트택배(스윗트래커) 코드 */
 const DEFAULT_COURIERS=[
@@ -62,7 +63,7 @@ const DEFAULT_TEMPLATES=[
 ];
 function blankDB(){return{customers:[],items:[],orders:[],settings:{warnDays:7,autoRegister:true,trackerKey:'',templates:JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),lastBackup:null,codes:defaultCodes()}}}
 let DB=load();
-function normalize(d){const b=blankDB();d.settings=Object.assign(b.settings,d.settings||{});if(!d.settings.codes)d.settings.codes=defaultCodes();d.customers=d.customers||[];d.items=d.items||[];d.orders=d.orders||[];return d}
+function normalize(d){const b=blankDB();d.settings=Object.assign(b.settings,d.settings||{});if(!d.settings.codes)d.settings.codes=defaultCodes();if(!d.settings.codes.ship)d.settings.codes.ship=defaultCodes().ship;d.customers=d.customers||[];d.items=d.items||[];d.orders=d.orders||[];return d}
 function load(){return blankDB()} /* 클라우드 버전: 로그인 후 cloud.js가 채운다 */
 function save(){DB.savedAt=new Date().toISOString();cloudSave();renderNav();renderBackupNote()}
 
@@ -70,6 +71,7 @@ let COURIERS=DEFAULT_COURIERS;
 function defaultCodes(){return{
   status:JSON.parse(JSON.stringify(DEFAULT_STATUS)),
   pay:['미입금','예약금','완납'].map(name=>({name,use:true})),
+  ship:['국내배송','해외배송'].map(name=>({name,use:true})),
   channel:['인스타그램','스레드','블로그','지인/기타'].map(name=>({name,use:true})),
   category:['가방','지갑','신발','의류','주얼리','시계','액세서리'].map(name=>({name,use:true})),
   supplier:[],
@@ -86,6 +88,8 @@ function applyCodes(){
   OPEN_STATUSES=c.status.filter(s=>s.type==='open'||s.type==='ready').map(s=>s.name);
   STATUS_DESC=Object.fromEntries(c.status.map(s=>[s.name,s.desc||'']));
   PAY=used(c.pay).map(x=>x.name);
+  if(!c.ship)c.ship=defaultCodes().ship;
+  SHIPS=used(c.ship).map(x=>x.name);
   CHANNELS=used(c.channel).map(x=>x.name);
   COURIERS=used(c.courier);
 }

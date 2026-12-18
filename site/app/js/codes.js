@@ -1,11 +1,12 @@
 /* ================= 공통코드 관리 =================
-   DB.settings.codes = { status, pay, channel, category, supplier, courier }
+   DB.settings.codes = { status, pay, ship, channel, category, supplier, courier }
    - 이름을 바꾸면 이미 입력된 수주·고객·품목의 값도 함께 바뀐다.
    - 쓰고 있는 코드는 삭제 대신 '사용 안 함'으로 숨길 수 있다(기존 자료는 그대로).
 */
 const CODE_GROUPS=[
   {k:'status',label:'진행상황',desc:'수주의 진행 단계예요. 순서대로 표시되고, 유형에 따라 납기 경보·배송조회·집계가 동작해요.'},
   {k:'pay',label:'결제 상태',desc:'수주 입력의 결제 항목에 나오는 값이에요.'},
+  {k:'ship',label:'배송 구분',desc:'수주가 국내배송인지 해외배송인지 고르는 값이에요. 수주 조회에서도 이 값으로 찾을 수 있어요.'},
   {k:'channel',label:'판매 채널',desc:'수주와 고객의 판매 채널이에요.'},
   {k:'category',label:'품목 분류',desc:'품목의 분류예요. 품목 화면 검색조건에도 쓰여요.'},
   {k:'supplier',label:'공급처',desc:'물건을 가져오는 분(바이어·수입처)이에요. 수주나 품목에 새 공급처를 입력하면 자동으로 추가돼요.'},
@@ -20,6 +21,7 @@ function codeUsage(k,name){
   switch(k){
     case'status':return DB.orders.filter(o=>o.status===name).length;
     case'pay':return DB.orders.filter(o=>o.pay===name).length;
+    case'ship':return DB.orders.filter(o=>o.ship===name).length;
     case'channel':return DB.orders.filter(o=>o.channel===name).length+DB.customers.filter(c=>c.channel===name).length;
     case'category':return DB.items.filter(i=>i.category===name).length;
     case'supplier':return DB.items.filter(i=>i.supplier===name).length+DB.orders.reduce((n,o)=>n+o.lines.filter(l=>l.supplier===name).length,0);
@@ -33,6 +35,7 @@ function renameCode(k,from,to){
   switch(k){
     case'status':set(DB.orders,'status');DB.orders.forEach(o=>(o.history||[]).forEach(h=>{if(h.status===from)h.status=to}));break;
     case'pay':set(DB.orders,'pay');break;
+    case'ship':set(DB.orders,'ship');break;
     case'channel':set(DB.orders,'channel');set(DB.customers,'channel');break;
     case'category':set(DB.items,'category');break;
     case'supplier':set(DB.items,'supplier');DB.orders.forEach(o=>set(o.lines,'supplier'));break;
