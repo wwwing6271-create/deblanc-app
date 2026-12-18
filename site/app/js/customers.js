@@ -18,4 +18,4 @@ function saveCust(id){
   if(id)Object.assign(cust(id),v);else DB.customers.push({id:uid(),createdAt:todayStr(),...v});
   save();closeModal();render();
 }
-function delCust(id){if(DB.orders.some(o=>o.customerId===id)){alert('이 고객의 주문이 있어 삭제할 수 없어요. 주문을 먼저 삭제해주세요.');return}if(!confirm('고객을 삭제할까요?'))return;DB.customers=DB.customers.filter(c=>c.id!==id);save();render()}
+function delCust(id){if(DB.orders.some(o=>o.customerId===id)){alert('이 고객의 주문이 있어 삭제할 수 없어요. 주문을 먼저 삭제해주세요.');return}if(!DB.customers.some(c=>c.id===id)){toast('이미 삭제된 고객이에요');return}if(!confirm("고객을 삭제할까요?\n삭제한 고객은 '삭제 여부 Y'로 조회해서 복원할 수 있어요."))return;softDelete('customers',id);closeModal();save();render()}

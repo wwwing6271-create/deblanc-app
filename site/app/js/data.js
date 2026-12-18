@@ -61,9 +61,12 @@ const DEFAULT_TEMPLATES=[
 
 오래 기다려주셔서 감사합니다. 받아보시고 문의사항 있으시면 연락 주세요.`}
 ];
-function blankDB(){return{customers:[],items:[],orders:[],settings:{warnDays:7,autoRegister:true,trackerKey:'',templates:JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),lastBackup:null,codes:defaultCodes()}}}
+function blankDB(){return{customers:[],items:[],orders:[],settings:{warnDays:7,autoRegister:true,trackerKey:'',templates:JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),lastBackup:null,codes:defaultCodes()},trash:{orders:[],customers:[],items:[]}}}
 let DB=load();
-function normalize(d){const b=blankDB();d.settings=Object.assign(b.settings,d.settings||{});if(!d.settings.codes)d.settings.codes=defaultCodes();if(!d.settings.codes.ship)d.settings.codes.ship=defaultCodes().ship;d.customers=d.customers||[];d.items=d.items||[];d.orders=d.orders||[];return d}
+function normalize(d){const b=blankDB();d.settings=Object.assign(b.settings,d.settings||{});if(!d.settings.codes)d.settings.codes=defaultCodes();if(!d.settings.codes.ship)d.settings.codes.ship=defaultCodes().ship;d.customers=d.customers||[];d.items=d.items||[];d.orders=d.orders||[];
+  d.trash=Object.assign({orders:[],customers:[],items:[]},d.trash||{});
+  ['orders','customers','items'].forEach(k=>{const del=d[k].filter(x=>x.deleted==='Y');if(del.length){d[k]=d[k].filter(x=>x.deleted!=='Y');d.trash[k].push(...del)}});
+  return d}
 function load(){return blankDB()} /* 클라우드 버전: 로그인 후 cloud.js가 채운다 */
 function save(){DB.savedAt=new Date().toISOString();cloudSave();renderNav();renderBackupNote()}
 

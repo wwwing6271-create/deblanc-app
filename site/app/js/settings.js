@@ -25,8 +25,8 @@ function renderSettings(){
    <button onclick="DB.settings.templates.push({name:'새 문구',text:'안녕하세요 {고객명}님, '});save();renderSettings()">+ 문구 추가</button>
    <button onclick="if(confirm('기본 문구로 되돌릴까요?')){DB.settings.templates=JSON.parse(JSON.stringify(DEFAULT_TEMPLATES));save();renderSettings()}">기본 문구로 되돌리기</button></div>
   <div class="card"><h3>처음 써보기</h3>
-   <div class="row"><button onclick="loadSample()">예시 데이터 넣어보기</button><button class="danger" onclick="resetAll()">모든 데이터 지우기</button></div>
-   <div class="hint">예시 데이터로 화면을 둘러본 뒤 '모든 데이터 지우기'로 비우고 실제 입력을 시작하면 돼요.</div></div>`;
+   <div class="row"><button onclick="loadSample()">예시 데이터 넣어보기</button>${sampleCount().total?`<button onclick="clearSample()">예시 데이터만 지우기 (${sampleCount().total}건)</button>`:''}<button class="danger" onclick="resetAll()">모든 데이터 지우기</button></div>
+   <div class="hint">예시 데이터는 2년치 고객·품목·수주(약 230건)예요. 직접 입력한 자료와 섞여 있어도 '예시 데이터만 지우기'를 누르면 예시만 깨끗이 지워져요.</div></div>`;
 }
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function exportBackup(){DB.settings.lastBackup=new Date().toISOString();save();download(`deblanc_백업_${todayStr()}.json`,JSON.stringify(DB,null,1),'application/json');toast('백업 파일을 저장했어요 (다운로드 폴더)')}
@@ -36,22 +36,4 @@ function exportCSV(){
   DB.orders.forEach(o=>o.lines.forEach(l=>rows.push([o.no,o.date,custName(o.customerId),cust(o.customerId)?.phone||'',o.channel,l.brand,l.name,l.qty,l.cost,l.price,lineCost(l),lineSales(l),lineSales(l)-lineCost(l),l.supplier||'',o.status,o.pay,o.promisedDate,o.expectedDate,o.courier,o.invoice,(o.history||[]).length,o.memo])));
   download(`deblanc_수주_${todayStr()}.csv`,'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv');
 }
-function resetAll(){if(!confirm('모든 고객·품목·수주 데이터를 지울까요? 되돌릴 수 없어요.\n(먼저 백업 파일을 저장해두는 걸 추천해요)'))return;if(!confirm('정말 지울까요?'))return;const s=DB.settings;DB=blankDB();DB.settings.templates=s.templates;DB.settings.trackerKey=s.trackerKey;DB.settings.codes=s.codes;applyCodes();save();render()}
-function loadSample(){
-  if(DB.orders.length&&!PREVIEW&&!confirm('지금 데이터에 예시 데이터를 더할까요?'))return;
-  const d=n=>{const t=new Date();t.setDate(t.getDate()+n);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
-  const C=[['김지은','010-1234-5678','인스타그램','@jieun_k'],['박서연','010-2222-3333','스레드','@sy.park'],['이민정','010-4444-5555','블로그',''],['최유나','010-6666-7777','인스타그램','@yuna.c']].map(([name,phone,channel,handle])=>({id:uid(),name,phone,channel,handle,address:'',memo:'',createdAt:d(-60)}));
-  DB.customers.push(...C);
-  const mk=(ci,date,lines,status,prom,exp,extra={})=>{const o={id:uid(),date:d(date),customerId:C[ci].id,channel:C[ci].channel,lines,status,pay:'완납',ship:lines.some(l=>/국내/.test(l.supplier))?'국내배송':'해외배송',promisedDate:prom==null?'':d(prom),expectedDate:exp==null?'':d(exp),courier:'',invoice:'',memo:'',history:[],...extra};o.no=nextOrderNo(o.date);
-    o.lines.forEach(l=>{addCode('supplier',l.supplier);let it=DB.items.find(x=>x.name===l.name&&x.brand===l.brand);if(!it){it={id:uid(),name:l.name,brand:l.brand,category:'',cost:l.cost,price:l.price,supplier:l.supplier,memo:'',auto:true};DB.items.push(it)}l.itemId=it.id});DB.orders.push(o)};
-  const L=(brand,name,cost,price,supplier,qty=1)=>({brand,name,cost,price,supplier,qty});
-  mk(0,-40,[L('CHANEL','클래식 플랩백 미디움',13800000,15200000,'파리 바이어 A')],'통관중',-3,null);
-  mk(1,-25,[L('HERMES','에르백 31',4200000,4900000,'파리 바이어 A')],'해외배송중',4,null);
-  mk(2,-20,[L('BOTTEGA VENETA','카세트백',2900000,3450000,'밀라노 바이어 B')],'해외발주',15,null);
-  mk(3,-35,[L('LOEWE','퍼즐백 스몰',2700000,3200000,'국내 수입처 C'),L('LOEWE','카드지갑',380000,480000,'국내 수입처 C')],'국내입고',-1,2);
-  mk(0,-70,[L('CELINE','트리오페 숄더백',3600000,4150000,'파리 바이어 A')],'배송완료',-50,null,{courier:'CJ대한통운',invoice:'123456789012'});
-  mk(1,-55,[L('CHANEL','클래식 카드지갑',780000,920000,'파리 바이어 A',2)],'발송완료',-30,-28,{courier:'우체국택배',invoice:'6012345678901'});
-  mk(2,-100,[L('HERMES','에르백 31',4150000,4850000,'파리 바이어 A')],'배송완료',-80,null);
-  mk(3,-5,[L('BOTTEGA VENETA','카세트백',2950000,3500000,'밀라노 바이어 B')],'주문접수',25,null);
-  save();toast('예시 데이터를 넣었어요');go('dash');
-}
+function resetAll(){if(!confirm('모든 고객·품목·수주에 삭제 표시를 할까요?\n완전히 지워지지는 않고, 각 조회 화면에서 "삭제 여부 Y"로 보고 복원할 수 있어요.'))return;if(!confirm('정말 지울까요?'))return;['orders','customers','items'].forEach(k=>[...DB[k]].forEach(x=>softDelete(k,x.id)));save();toast('모두 삭제 표시했어요 (삭제 여부 Y로 조회·복원 가능)');render()}

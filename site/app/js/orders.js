@@ -1,5 +1,5 @@
 /* ================= 수주 ================= */
-function nextOrderNo(date){const p='D'+(date||todayStr()).slice(2).replace(/-/g,'');const n=DB.orders.filter(o=>o.no.startsWith(p)).length+1;return p+'-'+String(n).padStart(2,'0')}
+function nextOrderNo(date){const p='D'+(date||todayStr()).slice(2).replace(/-/g,'');const n=[...DB.orders,...DB.trash.orders].filter(o=>(o.no||'').startsWith(p)).length+1;return p+'-'+String(n).padStart(2,'0')}
 let EDIT=null;
 function orderModal(id,presetCustomer){
   const o=id?JSON.parse(JSON.stringify(DB.orders.find(x=>x.id===id))):{id:null,date:todayStr(),customerId:presetCustomer||'',channel:CHANNELS[0]||'',lines:[{name:'',brand:'',qty:1,cost:'',price:'',supplier:''}],status:STATUSES[0]||'',pay:PAY[0]||'',ship:SHIPS[0]||'',promisedDate:'',expectedDate:'',courier:'',invoice:'',memo:'',history:[]};
@@ -64,4 +64,4 @@ function saveOrder(){
   if(o.id){DB.orders[DB.orders.findIndex(x=>x.id===o.id)]=o}else{o.id=uid();o.no=nextOrderNo(o.date);DB.orders.push(o)}
   save();closeModal();toast('저장했어요'+(added?` · 새 품목 ${added}개 자동 등록`:''));render();
 }
-function delOrder(id){const o=DB.orders.find(x=>x.id===id);if(!confirm(`${o.no} (${custName(o.customerId)}) 수주를 삭제할까요?\n취소된 주문이면 삭제 대신 진행상황을 '취소'로 바꾸는 걸 추천해요.`))return;DB.orders=DB.orders.filter(x=>x.id!==id);save();render()}
+function delOrder(id){const o=DB.orders.find(x=>x.id===id);if(!o){toast('이미 삭제된 수주예요');return}if(!confirm(`${o.no} (${custName(o.customerId)}) 수주를 삭제할까요?\n삭제한 수주는 '삭제 여부 Y'로 조회해서 복원할 수 있어요.`))return;softDelete('orders',id);closeModal();save();render()}

@@ -31,15 +31,16 @@ function codeUsage(k,name){
 }
 function renameCode(k,from,to){
   if(from===to)return;
+  const ALL=k=>[...DB[k],...DB.trash[k]];
   const set=(arr,f)=>arr.forEach(x=>{if(x[f]===from)x[f]=to});
   switch(k){
-    case'status':set(DB.orders,'status');DB.orders.forEach(o=>(o.history||[]).forEach(h=>{if(h.status===from)h.status=to}));break;
-    case'pay':set(DB.orders,'pay');break;
-    case'ship':set(DB.orders,'ship');break;
-    case'channel':set(DB.orders,'channel');set(DB.customers,'channel');break;
-    case'category':set(DB.items,'category');break;
-    case'supplier':set(DB.items,'supplier');DB.orders.forEach(o=>set(o.lines,'supplier'));break;
-    case'courier':set(DB.orders,'courier');break;
+    case'status':set(ALL('orders'),'status');ALL('orders').forEach(o=>(o.history||[]).forEach(h=>{if(h.status===from)h.status=to}));break;
+    case'pay':set(ALL('orders'),'pay');break;
+    case'ship':set(ALL('orders'),'ship');break;
+    case'channel':set(ALL('orders'),'channel');set(ALL('customers'),'channel');break;
+    case'category':set(ALL('items'),'category');break;
+    case'supplier':set(ALL('items'),'supplier');ALL('orders').forEach(o=>set(o.lines,'supplier'));break;
+    case'courier':set(ALL('orders'),'courier');break;
   }
 }
 

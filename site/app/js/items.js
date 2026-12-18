@@ -20,4 +20,4 @@ function saveItem(id){
   if(id)Object.assign(DB.items.find(x=>x.id===id),v);else DB.items.push({id:uid(),createdAt:todayStr(),...v});
   save();closeModal();render();
 }
-function delItem(id){if(!confirm('품목을 삭제할까요? (이미 입력한 수주 기록은 그대로 남아요)'))return;DB.items=DB.items.filter(x=>x.id!==id);DB.orders.forEach(o=>o.lines.forEach(l=>{if(l.itemId===id)delete l.itemId}));save();render()}
+function delItem(id){if(!DB.items.some(x=>x.id===id)){toast('이미 삭제된 품목이에요');return}if(!confirm("품목을 삭제할까요? (이미 입력한 수주 기록은 그대로 남아요)\n삭제한 품목은 '삭제 여부 Y'로 조회해서 복원할 수 있어요."))return;softDelete('items',id);closeModal();save();render()}

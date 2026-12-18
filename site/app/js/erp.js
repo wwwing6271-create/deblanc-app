@@ -58,7 +58,7 @@ function screen(title,sub,panel,body){
 }
 
 /* =================== 수주 조회 =================== */
-const SO_DEFAULT=()=>({dateFrom:monthsAgo(3),dateTo:'',no:'',cust:'',item:'',supplier:'',status:'진행중',pay:'',ship:'',channel:'',alert:''});
+const SO_DEFAULT=()=>({dateFrom:monthsAgo(3),dateTo:'',no:'',cust:'',item:'',supplier:'',status:'진행중',pay:'',ship:'',channel:'',alert:'',del:'N'});
 let SO=SO_DEFAULT();
 const SO_FIELDS=()=>[
   {k:'date',label:'주문일',type:'daterange'},
@@ -70,10 +70,11 @@ const SO_FIELDS=()=>[
   {k:'pay',label:'결제',type:'select',options:[['','전체'],...PAY]},
   {k:'ship',label:'배송 구분',type:'select',options:[['','전체'],...codeNames('ship',true)]},
   {k:'channel',label:'판매 채널',type:'select',options:[['','전체'],...CHANNELS]},
-  {k:'alert',label:'납기 경보',type:'select',options:[['','전체'],['late','지연'],['soon','임박'],['risk','지연+임박'],['nodate','납기 미정']]}
+  {k:'alert',label:'납기 경보',type:'select',options:[['','전체'],['late','지연'],['soon','임박'],['risk','지연+임박'],['nodate','납기 미정']]},
+  DEL_FIELD
 ];
 function filterOrders(s){
-  return DB.orders.filter(o=>{
+  return delSrc('orders',s.del??'N').filter(o=>{
     const c=cust(o.customerId);
     if(s.dateFrom&&o.date<s.dateFrom)return false;
     if(s.dateTo&&o.date>s.dateTo)return false;
@@ -105,10 +106,11 @@ function renderOrders(){
     {k:'ship',label:'배송',cls:'small'},
     {k:'pay',label:'결제',cls:'small'},
     {k:'status',label:'진행상황',render:r=>`<span class="st">${r.status}</span>`},
-    {k:'_due',label:'예상 납기',render:r=>`${fmtDate(r._due)} ${ewsBadge(r)}`,csvVal:r=>r._due}
+    {k:'_due',label:'예상 납기',render:r=>`${fmtDate(r._due)} ${r.deleted?'':ewsBadge(r)}`,csvVal:r=>r._due}
   ];
+  if(SO.del!=='N')cols.push(DEL_COL);
   screen('수주','검색조건을 넣고 조회하세요',searchPanel('orders',SO_FIELDS(),SO),
-    grid('orders',cols,rows,{sort:'date',dir:-1,open:id=>orderModal(id),
+    grid('orders',cols,rows,{sort:'date',dir:-1,open:id=>inTrash('orders',id)?trashModal('orders',id):orderModal(id),
       actions:`<button class="sm primary" onclick="orderModal()">+ 수주 입력</button><button class="sm" onclick="const id=selected('orders','수주');if(id)orderModal(id)">상세</button><button class="sm danger" onclick="const id=selected('orders','수주');if(id)delOrder(id)">삭제</button>`,
       sums:{_cost:r=>won(r.reduce((s,x)=>s+x._cost,0)),_sales:r=>won(r.reduce((s,x)=>s+x._sales,0)),_profit:r=>won(r.reduce((s,x)=>s+x._sales-x._cost,0)),_margin:r=>{const s=r.reduce((a,x)=>a+x._sales,0);return pct(s-r.reduce((a,x)=>a+x._cost,0),s)}},
       empty:DB.orders.length?'조건에 맞는 수주가 없습니다. 검색조건을 바꾸거나 [초기화]를 눌러보세요.':'아직 수주가 없습니다. [+ 수주 입력]으로 시작하세요.'}));
@@ -116,7 +118,7 @@ function renderOrders(){
 }
 
 /* =================== 고객 조회 =================== */
-const SC_DEFAULT=()=>({name:'',phone:'',handle:'',channel:'',open:'',lastFrom:'',lastTo:''});
+const SC_DEFAULT=()=>({name:'',phone:'',handle:'',channel:'',open:'',lastFrom:'',lastTo:'',del:'N'});
 let SC=SC_DEFAULT();
 const SC_FIELDS=()=>[
   {k:'name',label:'이름'},
@@ -124,12 +126,13 @@ const SC_FIELDS=()=>[
   {k:'handle',label:'SNS 아이디'},
   {k:'channel',label:'주 채널',type:'select',options:[['','전체'],...CHANNELS]},
   {k:'open',label:'진행 중 주문',type:'select',options:[['','전체'],['y','있음'],['risk','납기 지연·임박 있음'],['n','없음']]},
-  {k:'last',label:'최근 주문일',type:'daterange'}
+  {k:'last',label:'최근 주문일',type:'daterange'},
+  DEL_FIELD
 ];
 function custStats(c){const os=DB.orders.filter(o=>o.customerId===c.id&&!isCancel(o));return{n:os.length,total:os.reduce((s,o)=>s+oSales(o),0),profit:os.reduce((s,o)=>s+oSales(o)-oCost(o),0),last:os.map(o=>o.date).sort().slice(-1)[0]||'',open:os.filter(o=>OPEN_STATUSES.includes(o.status)).length,risk:os.filter(o=>['late','soon'].includes(ews(o).level)).length}}
 function renderCustomers(){
   const s=SC;
-  const rows=DB.customers.map(c=>({...c,...custStats(c)})).filter(c=>
+  const rows=delSrc('customers',s.del??'N').map(c=>({...c,...custStats(c)})).filter(c=>
     has(c.name,s.name)&&has(c.phone,s.phone)&&has(c.handle,s.handle)&&(!s.channel||c.channel===s.channel)&&
     (!s.open||(s.open==='y'?c.open>0:s.open==='n'?c.open===0:c.risk>0))&&
     (!s.lastFrom||c.last>=s.lastFrom)&&(!s.lastTo||(c.last&&c.last<=s.lastTo)));
@@ -145,8 +148,9 @@ function renderCustomers(){
     {k:'open',label:'진행 중',render:r=>`${r.open?r.open+'건':''} ${r.risk?`<span class="badge b-crit">${r.risk}</span>`:''}`},
     {k:'memo',label:'메모',cls:'small muted clip'}
   ];
+  if(s.del!=='N')cols.push(DEL_COL);
   screen('고객','',searchPanel('customers',SC_FIELDS(),SC),
-    grid('customers',cols,rows,{sort:'last',dir:-1,open:id=>custDetail(id),
+    grid('customers',cols,rows,{sort:'last',dir:-1,open:id=>inTrash('customers',id)?trashModal('customers',id):custDetail(id),
       actions:`<button class="sm primary" onclick="custModal()">+ 고객 등록</button><button class="sm" onclick="const id=selected('customers','고객');if(id)custDetail(id)">상세</button><button class="sm danger" onclick="const id=selected('customers','고객');if(id)delCust(id)">삭제</button>`,
       sums:{n:r=>r.reduce((a,x)=>a+x.n,0),total:r=>won(r.reduce((a,x)=>a+x.total,0)),profit:r=>won(r.reduce((a,x)=>a+x.profit,0))},
       empty:DB.customers.length?'조건에 맞는 고객이 없습니다.':'아직 고객이 없습니다. 수주를 입력하면 자동으로 등록돼요.'}));
@@ -166,7 +170,7 @@ function custDetail(id){
 }
 
 /* =================== 품목 조회 =================== */
-const SI_DEFAULT=()=>({brand:'',name:'',category:'',supplier:'',auto:'',sold:''});
+const SI_DEFAULT=()=>({brand:'',name:'',category:'',supplier:'',auto:'',sold:'',del:'N'});
 let SI=SI_DEFAULT();
 const SI_FIELDS=()=>[
   {k:'brand',label:'브랜드'},
@@ -174,12 +178,13 @@ const SI_FIELDS=()=>[
   {k:'category',label:'분류',type:'select',options:[['','전체'],...codeNames('category',true)]},
   {k:'supplier',label:'공급처',type:'select',options:[['','전체'],...codeNames('supplier',true)]},
   {k:'auto',label:'등록 방식',type:'select',options:[['','전체'],['auto','수주에서 자동 등록'],['manual','직접 등록']]},
-  {k:'sold',label:'판매 실적',type:'select',options:[['','전체'],['y','판매 있음'],['n','판매 없음']]}
+  {k:'sold',label:'판매 실적',type:'select',options:[['','전체'],['y','판매 있음'],['n','판매 없음']]},
+  DEL_FIELD
 ];
 function itemStats(id){const st={qty:0,sales:0,cost:0,orders:0,last:''};DB.orders.filter(o=>!isCancel(o)).forEach(o=>{let hit=false;o.lines.forEach(l=>{if(l.itemId!==id)return;hit=true;st.qty+=num(l.qty);st.sales+=lineSales(l);st.cost+=lineCost(l)});if(hit){st.orders++;if(o.date>st.last)st.last=o.date}});return st}
 function renderItems(){
   const s=SI;
-  const rows=DB.items.map(i=>({...i,...itemStats(i.id)})).filter(i=>
+  const rows=delSrc('items',s.del??'N').map(i=>({...i,...itemStats(i.id)})).filter(i=>
     has(i.brand,s.brand)&&has(i.name,s.name)&&has(i.category,s.category)&&has(i.supplier,s.supplier)&&
     (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.sold||(s.sold==='y'?i.qty>0:i.qty===0)));
   const cols=[
@@ -195,8 +200,9 @@ function renderItems(){
     {k:'_p',label:'누적 이익',n:1,val:r=>r.sales-r.cost,render:r=>won(r.sales-r.cost),csvVal:r=>r.sales-r.cost},
     {k:'last',label:'최근 판매',render:r=>fmtDate(r.last)}
   ];
+  if(s.del!=='N')cols.push(DEL_COL);
   screen('품목','',searchPanel('items',SI_FIELDS(),SI),
-    grid('items',cols,rows,{sort:'brand',dir:1,open:id=>itemDetail(id),
+    grid('items',cols,rows,{sort:'brand',dir:1,open:id=>inTrash('items',id)?trashModal('items',id):itemDetail(id),
       actions:`<button class="sm primary" onclick="itemModal()">+ 품목 등록</button><button class="sm" onclick="const id=selected('items','품목');if(id)itemDetail(id)">상세</button><button class="sm danger" onclick="const id=selected('items','품목');if(id)delItem(id)">삭제</button>`,
       sums:{qty:r=>r.reduce((a,x)=>a+x.qty,0),sales:r=>won(r.reduce((a,x)=>a+x.sales,0)),_p:r=>won(r.reduce((a,x)=>a+x.sales-x.cost,0))},
       empty:DB.items.length?'조건에 맞는 품목이 없습니다.':'아직 품목이 없습니다. 직접 등록하거나, 수주를 입력하면 자동으로 등록돼요.'}));
