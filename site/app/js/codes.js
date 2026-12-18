@@ -1,0 +1,92 @@
+/* ================= 공통코드 관리 =================
+   DB.settings.codes = { status, pay, channel, category, supplier, courier }
+   - 이름을 바꾸면 이미 입력된 수주·고객·품목의 값도 함께 바뀐다.
+   - 쓰고 있는 코드는 삭제 대신 '사용 안 함'으로 숨길 수 있다(기존 자료는 그대로).
+*/
+const CODE_GROUPS=[
+  {k:'status',label:'진행상황',desc:'수주의 진행 단계예요. 순서대로 표시되고, 유형에 따라 납기 경보·배송조회·집계가 동작해요.'},
+  {k:'pay',label:'결제 상태',desc:'수주 입력의 결제 항목에 나오는 값이에요.'},
+  {k:'channel',label:'판매 채널',desc:'수주와 고객의 판매 채널이에요.'},
+  {k:'category',label:'품목 분류',desc:'품목의 분류예요. 품목 화면 검색조건에도 쓰여요.'},
+  {k:'supplier',label:'공급처',desc:'물건을 가져오는 분(바이어·수입처)이에요. 수주나 품목에 새 공급처를 입력하면 자동으로 추가돼요.'},
+  {k:'courier',label:'택배사',desc:'배송조회에 쓰는 택배사예요. 조회 주소의 {no} 자리에 송장번호가 들어가요.'}
+];
+let CODE_TAB='status';
+const codeList=k=>DB.settings.codes[k];
+function codeNames(k,all){return(codeList(k)||[]).filter(x=>all||x.use!==false).map(x=>x.name)}
+function addCode(k,name){name=String(name||'').trim();if(!name)return;const l=codeList(k);if(!l.some(x=>x.name===name))l.push({name,use:true})}
+/* 각 코드가 몇 건에서 쓰이는지 */
+function codeUsage(k,name){
+  switch(k){
+    case'status':return DB.orders.filter(o=>o.status===name).length;
+    case'pay':return DB.orders.filter(o=>o.pay===name).length;
+    case'channel':return DB.orders.filter(o=>o.channel===name).length+DB.customers.filter(c=>c.channel===name).length;
+    case'category':return DB.items.filter(i=>i.category===name).length;
+    case'supplier':return DB.items.filter(i=>i.supplier===name).length+DB.orders.reduce((n,o)=>n+o.lines.filter(l=>l.supplier===name).length,0);
+    case'courier':return DB.orders.filter(o=>o.courier===name).length;
+  }
+  return 0;
+}
+function renameCode(k,from,to){
+  if(from===to)return;
+  const set=(arr,f)=>arr.forEach(x=>{if(x[f]===from)x[f]=to});
+  switch(k){
+    case'status':set(DB.orders,'status');DB.orders.forEach(o=>(o.history||[]).forEach(h=>{if(h.status===from)h.status=to}));break;
+    case'pay':set(DB.orders,'pay');break;
+    case'channel':set(DB.orders,'channel');set(DB.customers,'channel');break;
+    case'category':set(DB.items,'category');break;
+    case'supplier':set(DB.items,'supplier');DB.orders.forEach(o=>set(o.lines,'supplier'));break;
+    case'courier':set(DB.orders,'courier');break;
+  }
+}
+
+function renderCodes(){
+  const g=CODE_GROUPS.find(x=>x.k===CODE_TAB);const list=codeList(CODE_TAB);
+  const extraHead=CODE_TAB==='status'?'<th style="width:150px">유형</th><th>고객 안내 문구용 설명</th>':CODE_TAB==='courier'?'<th style="width:90px">조회 코드</th><th>조회 주소</th>':CODE_TAB==='supplier'?'<th style="width:160px">연락처</th><th>메모</th>':'';
+  const extraCells=(x,i)=>CODE_TAB==='status'?`<td><select onchange="codeSet(${i},'type',this.value)">${STATUS_TYPES.map(([v,l])=>`<option value="${v}" ${x.type===v?'selected':''}>${l}</option>`).join('')}</select></td><td><input value="${esc(x.desc||'')}" onchange="codeSet(${i},'desc',this.value)"></td>`
+    :CODE_TAB==='courier'?`<td><input value="${esc(x.code||'')}" onchange="codeSet(${i},'code',this.value)"></td><td><input value="${esc(x.url||'')}" onchange="codeSet(${i},'url',this.value)" placeholder="https://...{no}"></td>`
+    :CODE_TAB==='supplier'?`<td><input value="${esc(x.contact||'')}" onchange="codeSet(${i},'contact',this.value)"></td><td><input value="${esc(x.memo||'')}" onchange="codeSet(${i},'memo',this.value)"></td>`:'';
+  $('#main').innerHTML=`<div class="toolbar"><h2>공통코드</h2><span class="muted small">화면 곳곳의 선택 목록에 쓰이는 값을 관리해요</span></div>
+  <div class="codes">
+    <div class="code-tabs card">${CODE_GROUPS.map(x=>`<button class="${x.k===CODE_TAB?'on':''}" onclick="CODE_TAB='${x.k}';renderCodes()"><span>${x.label}</span><span class="muted small">${codeList(x.k).length}</span></button>`).join('')}</div>
+    <div class="card">
+      <div class="grid-bar"><b>${g.label}</b><div class="grow"></div><button class="sm primary" onclick="codeAdd()">+ 추가</button></div>
+      <p class="small muted" style="margin:-6px 0 14px">${g.desc}</p>
+      ${CODE_TAB==='status'?`<p class="small muted" style="margin:-8px 0 14px">유형: <b>진행 중</b>·<b>발송 대기</b>는 납기 경보 대상, <b>발송 대기</b>는 배송조회의 발송 대기 목록에도 나와요. 송장을 넣으면 첫 번째 <b>발송 완료</b> 단계로, 배송조회에서 배송이 끝나면 첫 번째 <b>배송 완료</b> 단계로 바뀌어요. <b>취소</b>는 매출 집계에서 빠져요.</p>`:''}
+      <div class="grid-wrap"><table class="grid code-grid"><thead><tr><th style="width:70px">순서</th><th style="width:${CODE_TAB==='courier'?'150px':'200px'}">이름</th>${extraHead}<th style="width:80px" class="n">사용 건수</th><th style="width:80px">사용</th><th style="width:60px"></th></tr></thead><tbody>
+      ${list.map((x,i)=>`<tr class="${x.use===false?'off':''}"><td class="nowrap"><button class="sm icon" onclick="codeMove(${i},-1)" ${i===0?'disabled':''} title="위로">↑</button><button class="sm icon" onclick="codeMove(${i},1)" ${i===list.length-1?'disabled':''} title="아래로">↓</button></td>
+        <td><input value="${esc(x.name)}" onchange="codeRename(${i},this)"></td>${extraCells(x,i)}
+        <td class="n">${codeUsage(CODE_TAB,x.name)}</td>
+        <td>${CODE_TAB==='status'?'<span class="muted small">항상</span>':`<label class="row"><input type="checkbox" ${x.use!==false?'checked':''} onchange="codeSet(${i},'use',this.checked)"></label>`}</td>
+        <td><button class="sm danger icon" onclick="codeDel(${i})" title="삭제">×</button></td></tr>`).join('')||`<tr><td colspan="8" class="empty">등록된 코드가 없습니다</td></tr>`}
+      </tbody></table></div>
+      <div class="hint">이름을 바꾸면 이미 입력된 자료의 값도 함께 바뀌어요. 쓰고 있는 코드는 지울 수 없고, '사용'을 끄면 새로 입력할 때 목록에서만 숨겨져요.</div>
+    </div>
+  </div>`;
+}
+function codesChanged(){applyCodes();save();renderCodes()}
+function codeSet(i,f,v){codeList(CODE_TAB)[i][f]=typeof v==='string'?v.trim():v;codesChanged()}
+function codeRename(i,inp){
+  const l=codeList(CODE_TAB),x=l[i],to=inp.value.trim();
+  if(!to){toast('이름을 비울 수 없어요');inp.value=x.name;return}
+  if(l.some((y,j)=>j!==i&&y.name===to)){toast('같은 이름이 이미 있어요');inp.value=x.name;return}
+  const n=codeUsage(CODE_TAB,x.name);
+  if(n&&!confirm(`'${x.name}'을(를) '${to}'(으)로 바꿀까요?\n이미 입력된 자료 ${n}건의 값도 함께 바뀌어요.`)){inp.value=x.name;return}
+  renameCode(CODE_TAB,x.name,to);x.name=to;codesChanged();toast('바꿨어요');
+}
+function codeMove(i,d){const l=codeList(CODE_TAB);const j=i+d;if(j<0||j>=l.length)return;[l[i],l[j]]=[l[j],l[i]];codesChanged()}
+function codeAdd(){
+  const name=prompt('새 코드 이름');if(!name||!name.trim())return;
+  const l=codeList(CODE_TAB);if(l.some(x=>x.name===name.trim())){toast('같은 이름이 이미 있어요');return}
+  const x={name:name.trim(),use:true};
+  if(CODE_TAB==='status'){x.type='open';x.desc='';delete x.use}
+  if(CODE_TAB==='courier'){x.code='';x.url=''}
+  l.push(x);codesChanged();
+}
+function codeDel(i){
+  const l=codeList(CODE_TAB),x=l[i],n=codeUsage(CODE_TAB,x.name);
+  if(n){alert(`'${x.name}'은(는) ${n}건에서 쓰고 있어서 지울 수 없어요.${CODE_TAB==='status'?'':'\n대신 사용을 끄면 새로 입력할 때 목록에서 숨겨져요.'}`);return}
+  if(CODE_TAB==='status'&&['shipped','delivered','cancel'].includes(x.type)&&l.filter(y=>y.type===x.type).length===1){alert('이 유형의 마지막 단계라서 지울 수 없어요. 자동 처리(발송·배송 완료, 취소 집계)에 필요해요.');return}
+  if(!confirm(`'${x.name}'을(를) 지울까요?`))return;
+  l.splice(i,1);codesChanged();
+}

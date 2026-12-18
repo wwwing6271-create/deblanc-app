@@ -49,7 +49,7 @@ function msgModal(id){
   <div class="muted" style="margin-bottom:10px">${esc(custName(o.customerId))} · ${esc(oItems(o))} · ${ewsBadge(o)}</div>
   <div class="grid3">
     <label class="f">메시지 종류<select id="mTpl">${DB.settings.templates.map((t,i)=>`<option value="${i}" ${i===tIdx?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
-    <label class="f">현재 진행상황<select id="mStatus">${STATUSES.filter(s=>s!=='취소').map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></label>
+    <label class="f">현재 진행상황<select id="mStatus">${STATUSES.filter(s=>stType(s)!=='cancel').map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></label>
     <label class="f">새 예상 납기<input type="date" id="mDate" value="${o.expectedDate||o.promisedDate||''}"></label>
   </div>
   <label class="f" style="margin-top:10px">진행상황 설명 (자유롭게 고쳐도 돼요)<textarea id="mProg" rows="2">${esc(STATUS_DESC[o.status]||'')}</textarea></label>

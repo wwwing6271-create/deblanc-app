@@ -30,20 +30,20 @@ function renderSettings(){
 }
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function exportBackup(){DB.settings.lastBackup=new Date().toISOString();save();download(`deblanc_백업_${todayStr()}.json`,JSON.stringify(DB,null,1),'application/json');toast('백업 파일을 저장했어요 (다운로드 폴더)')}
-function importBackup(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.orders||!d.customers)throw 0;if(!confirm(`백업 파일로 복원할까요?\n고객 ${d.customers.length}명 · 품목 ${d.items.length}개 · 수주 ${d.orders.length}건\n지금 데이터는 이 백업으로 바뀝니다.`))return;DB=normalize(d);save();toast('복원했어요');render()}catch(e){alert('올바른 백업 파일이 아니에요')}};r.readAsText(f)}
+function importBackup(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.orders||!d.customers)throw 0;if(!confirm(`백업 파일로 복원할까요?\n고객 ${d.customers.length}명 · 품목 ${d.items.length}개 · 수주 ${d.orders.length}건\n지금 데이터는 이 백업으로 바뀝니다.`))return;DB=normalize(d);applyCodes();save();toast('복원했어요');render()}catch(e){alert('올바른 백업 파일이 아니에요')}};r.readAsText(f)}
 function exportCSV(){
   const rows=[['주문번호','주문일','고객','연락처','채널','브랜드','품목','수량','원가(개당)','판매가(개당)','원가합계','판매액','이익','공급처','진행상황','결제','약속납기','예상납기','택배사','송장번호','안내횟수','메모']];
   DB.orders.forEach(o=>o.lines.forEach(l=>rows.push([o.no,o.date,custName(o.customerId),cust(o.customerId)?.phone||'',o.channel,l.brand,l.name,l.qty,l.cost,l.price,lineCost(l),lineSales(l),lineSales(l)-lineCost(l),l.supplier||'',o.status,o.pay,o.promisedDate,o.expectedDate,o.courier,o.invoice,(o.history||[]).length,o.memo])));
   download(`deblanc_수주_${todayStr()}.csv`,'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv');
 }
-function resetAll(){if(!confirm('모든 고객·품목·수주 데이터를 지울까요? 되돌릴 수 없어요.\n(먼저 백업 파일을 저장해두는 걸 추천해요)'))return;if(!confirm('정말 지울까요?'))return;const s=DB.settings;DB=blankDB();DB.settings.templates=s.templates;DB.settings.trackerKey=s.trackerKey;save();render()}
+function resetAll(){if(!confirm('모든 고객·품목·수주 데이터를 지울까요? 되돌릴 수 없어요.\n(먼저 백업 파일을 저장해두는 걸 추천해요)'))return;if(!confirm('정말 지울까요?'))return;const s=DB.settings;DB=blankDB();DB.settings.templates=s.templates;DB.settings.trackerKey=s.trackerKey;DB.settings.codes=s.codes;applyCodes();save();render()}
 function loadSample(){
   if(DB.orders.length&&!confirm('지금 데이터에 예시 데이터를 더할까요?'))return;
   const d=n=>{const t=new Date();t.setDate(t.getDate()+n);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
   const C=[['김지은','010-1234-5678','인스타그램','@jieun_k'],['박서연','010-2222-3333','스레드','@sy.park'],['이민정','010-4444-5555','블로그',''],['최유나','010-6666-7777','인스타그램','@yuna.c']].map(([name,phone,channel,handle])=>({id:uid(),name,phone,channel,handle,address:'',memo:'',createdAt:d(-60)}));
   DB.customers.push(...C);
   const mk=(ci,date,lines,status,prom,exp,extra={})=>{const o={id:uid(),date:d(date),customerId:C[ci].id,channel:C[ci].channel,lines,status,pay:'완납',promisedDate:prom==null?'':d(prom),expectedDate:exp==null?'':d(exp),courier:'',invoice:'',memo:'',history:[],...extra};o.no=nextOrderNo(o.date);
-    o.lines.forEach(l=>{let it=DB.items.find(x=>x.name===l.name&&x.brand===l.brand);if(!it){it={id:uid(),name:l.name,brand:l.brand,category:'',cost:l.cost,price:l.price,supplier:l.supplier,memo:'',auto:true};DB.items.push(it)}l.itemId=it.id});DB.orders.push(o)};
+    o.lines.forEach(l=>{addCode('supplier',l.supplier);let it=DB.items.find(x=>x.name===l.name&&x.brand===l.brand);if(!it){it={id:uid(),name:l.name,brand:l.brand,category:'',cost:l.cost,price:l.price,supplier:l.supplier,memo:'',auto:true};DB.items.push(it)}l.itemId=it.id});DB.orders.push(o)};
   const L=(brand,name,cost,price,supplier,qty=1)=>({brand,name,cost,price,supplier,qty});
   mk(0,-40,[L('CHANEL','클래식 플랩백 미디움',13800000,15200000,'파리 바이어 A')],'통관중',-3,null);
   mk(1,-25,[L('HERMES','에르백 31',4200000,4900000,'파리 바이어 A')],'해외배송중',4,null);

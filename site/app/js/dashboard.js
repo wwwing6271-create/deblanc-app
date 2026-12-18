@@ -13,7 +13,7 @@ function periodRange(){
 }
 function renderDash(){
   const[from,to]=periodRange();
-  const valid=DB.orders.filter(o=>o.status!=='취소');
+  const valid=DB.orders.filter(o=>!isCancel(o));
   const inP=valid.filter(o=>o.date>=from&&o.date<=to);
   const sales=inP.reduce((s,o)=>s+oSales(o),0),cost=inP.reduce((s,o)=>s+oCost(o),0),profit=sales-cost;
   const late=DB.orders.filter(o=>ews(o).level==='late').length,soon=DB.orders.filter(o=>ews(o).level==='soon').length;

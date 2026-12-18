@@ -1,30 +1,11 @@
 /* ================= 수주 ================= */
-let OF={q:'',status:'진행중'};
-function renderOrders(){
-  const q=OF.q.trim().toLowerCase();
-  let list=DB.orders.filter(o=>OF.status==='전체'||(OF.status==='진행중'?OPEN_STATUSES.includes(o.status):o.status===OF.status));
-  if(q)list=list.filter(o=>(custName(o.customerId)+' '+o.no+' '+o.lines.map(l=>itemLabel(l)+' '+(l.supplier||'')).join(' ')+' '+(o.memo||'')).toLowerCase().includes(q));
-  list.sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.no.localeCompare(a.no));
-  $('#main').innerHTML=`
-  <div class="toolbar"><h2 style="margin:0">수주</h2><div class="grow"></div>
-    <input placeholder="고객·품목·주문번호 검색" value="${esc(OF.q)}" oninput="OF.q=this.value;renderOrdersKeep(this)" style="width:220px">
-    <select onchange="OF.status=this.value;renderOrders()">${['진행중','전체',...STATUSES].map(s=>`<option ${OF.status===s?'selected':''}>${s}</option>`).join('')}</select>
-    <button class="primary" onclick="orderModal()">+ 수주 입력</button></div>
-  <div class="card">${list.length?`<div style="overflow-x:auto"><table><thead><tr><th>주문번호</th><th>주문일</th><th>고객</th><th>채널</th><th>품목</th><th class="n">원가</th><th class="n">판매액</th><th class="n">이익</th><th>결제</th><th>진행상황</th><th>납기</th><th></th></tr></thead><tbody>
-  ${list.map(o=>{const s=oSales(o),c=oCost(o);return`<tr><td class="small">${esc(o.no)}</td><td>${fmtDate(o.date)}</td><td>${esc(custName(o.customerId))}</td><td class="small muted">${esc(o.channel||'')}</td><td>${esc(oItems(o))}</td>
-  <td class="n">${won(c)}</td><td class="n">${won(s)}</td><td class="n ${s-c<0?'neg':''}">${won(s-c)}<div class="small muted">${pct(s-c,s)}</div></td><td class="small">${esc(o.pay||'')}</td>
-  <td><span class="st">${o.status}</span></td><td>${ewsBadge(o)}<div class="small muted">${fmtDate(o.expectedDate||o.promisedDate)}</div></td>
-  <td style="white-space:nowrap"><button class="sm" onclick="orderModal('${o.id}')">수정</button> <button class="sm danger" onclick="delOrder('${o.id}')">삭제</button></td></tr>`}).join('')}
-  </tbody></table></div>`:`<div class="empty">수주가 없습니다. 오른쪽 위 [+ 수주 입력]으로 시작하세요.</div>`}</div>`;
-}
-function renderOrdersKeep(inp){const pos=inp.selectionStart;renderOrders();const n=document.querySelector('#main input');n.focus();n.setSelectionRange(pos,pos)}
 function nextOrderNo(date){const p='D'+(date||todayStr()).slice(2).replace(/-/g,'');const n=DB.orders.filter(o=>o.no.startsWith(p)).length+1;return p+'-'+String(n).padStart(2,'0')}
 let EDIT=null;
 function orderModal(id,presetCustomer){
-  const o=id?JSON.parse(JSON.stringify(DB.orders.find(x=>x.id===id))):{id:null,date:todayStr(),customerId:presetCustomer||'',channel:'인스타그램',lines:[{name:'',brand:'',qty:1,cost:'',price:'',supplier:''}],status:'주문접수',pay:'미입금',promisedDate:'',expectedDate:'',courier:'',invoice:'',memo:'',history:[]};
+  const o=id?JSON.parse(JSON.stringify(DB.orders.find(x=>x.id===id))):{id:null,date:todayStr(),customerId:presetCustomer||'',channel:CHANNELS[0]||'',lines:[{name:'',brand:'',qty:1,cost:'',price:'',supplier:''}],status:STATUSES[0]||'',pay:PAY[0]||'',promisedDate:'',expectedDate:'',courier:'',invoice:'',memo:'',history:[]};
   EDIT=o;
   const c=cust(o.customerId);
-  openModal(`<h2>${id?'수주 수정 · '+esc(o.no):'수주 입력'} <button onclick="closeModal()">닫기</button></h2>
+  openModal(`<h2>${id?'수주 상세 · '+esc(o.no):'수주 입력'} <button onclick="closeModal()">닫기</button></h2>
   <div class="grid4">
     <label class="f">주문일<input type="date" id="oDate" value="${o.date}"></label>
     <label class="f">고객 (이름 입력 · 없으면 새로 등록)<input id="oCust" list="dlCust" value="${esc(c?.name||'')}" placeholder="고객 이름"><datalist id="dlCust">${DB.customers.map(c=>`<option value="${esc(c.name)}">${esc(c.phone||c.handle||'')}</option>`).join('')}</datalist></label>
@@ -74,7 +55,7 @@ function saveOrder(){
   if(!c){c={id:uid(),name:cname,phone:$('#oPhone').value.trim(),channel:$('#oChannel').value,handle:'',address:'',memo:'',createdAt:todayStr()};DB.customers.push(c)}
   else if(!c.phone&&$('#oPhone').value.trim())c.phone=$('#oPhone').value.trim();
   o.customerId=c.id;o.date=$('#oDate').value||todayStr();o.channel=$('#oChannel').value;o.status=$('#oStatus').value;o.promisedDate=$('#oProm').value;o.expectedDate=$('#oExp').value;o.pay=$('#oPay').value;o.courier=$('#oCourier').value;o.invoice=$('#oInv').value.trim();o.memo=$('#oMemo').value.trim();
-  let added=0;
+  let added=0;o.lines.forEach(l=>addCode('supplier',l.supplier));
   o.lines.forEach(l=>{l.name=l.name.trim();l.brand=(l.brand||'').trim();l.qty=num(l.qty)||1;l.cost=num(l.cost);l.price=num(l.price);
     let it=DB.items.find(x=>x.id===l.itemId)||DB.items.find(x=>x.name===l.name&&(x.brand||'')===l.brand);
     if(!it&&DB.settings.autoRegister){it={id:uid(),name:l.name,brand:l.brand,category:'',cost:l.cost,price:l.price,supplier:l.supplier||'',memo:'',createdAt:todayStr(),auto:true};DB.items.push(it);added++}

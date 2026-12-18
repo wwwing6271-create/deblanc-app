@@ -108,8 +108,8 @@ async function fetchData(){
   // 관리자가 아니면 RLS 때문에 행이 안 보이고, 쓰기도 막힌다 → 권한 확인
   const{data:adm,error:e2}=await SB.rpc('is_admin');
   if(e2||!adm)return false;
-  if(data){DB=normalize(data.data);CLOUD.version=data.version;CLOUD.exists=true}
-  else{DB=blankDB();CLOUD.version=0;CLOUD.exists=false}
+  if(data){DB=normalize(data.data);applyCodes();CLOUD.version=data.version;CLOUD.exists=true}
+  else{DB=blankDB();applyCodes();CLOUD.version=0;CLOUD.exists=false}
   return true;
 }
 

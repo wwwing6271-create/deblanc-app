@@ -1,11 +1,11 @@
 /* ================= 배송조회 ================= */
 let SF='need';
 function renderShip(){
-  let list=DB.orders.filter(o=>o.status!=='취소');
-  if(SF==='need')list=list.filter(o=>o.invoice&&o.status!=='배송완료'||o.status==='국내입고');
-  else if(SF==='shipping')list=list.filter(o=>o.invoice&&o.status!=='배송완료');
-  else if(SF==='done')list=list.filter(o=>o.status==='배송완료');
-  else list=list.filter(o=>o.invoice||['국내입고','발송완료','배송완료'].includes(o.status));
+  let list=DB.orders.filter(o=>!isCancel(o));const T=o=>stType(o.status);
+  if(SF==='need')list=list.filter(o=>o.invoice&&T(o)!=='delivered'||T(o)==='ready');
+  else if(SF==='shipping')list=list.filter(o=>o.invoice&&T(o)!=='delivered');
+  else if(SF==='done')list=list.filter(o=>T(o)==='delivered');
+  else list=list.filter(o=>o.invoice||['ready','shipped','delivered'].includes(T(o)));
   list.sort((a,b)=>(b.shippedAt||b.date).localeCompare(a.shippedAt||a.date));
   const hasKey=!!DB.settings.trackerKey;
   $('#main').innerHTML=`<div class="toolbar"><h2 style="margin:0">배송조회</h2><div class="grow"></div>
@@ -22,7 +22,7 @@ function renderShip(){
   </tbody></table></div>`:'<div class="empty">해당하는 주문이 없습니다. 수주의 진행상황이 \'국내입고\'가 되거나 송장번호를 넣으면 여기에 나와요.</div>'}</div>`;
 }
 function setShip(id,k,v){const o=DB.orders.find(x=>x.id===id);o[k]=v.trim();
-  if(k==='invoice'&&o.invoice&&OPEN_STATUSES.includes(o.status)){o.status='발송완료';o.shippedAt=todayStr();toast('송장 저장 · 진행상황을 발송완료로 바꿨어요')}else toast('저장했어요');
+  if(k==='invoice'&&o.invoice&&OPEN_STATUSES.includes(o.status)){o.status=ST('shipped')||o.status;o.shippedAt=todayStr();toast(`송장 저장 · 진행상황을 ${o.status}(으)로 바꿨어요`)}else toast('저장했어요');
   save();renderShip()}
 async function trackOne(id,quiet){
   const o=DB.orders.find(x=>x.id===id);const c=courier(o.courier);const cell=$('#tr_'+id);
@@ -33,9 +33,9 @@ async function trackOne(id,quiet){
     if(d.status===false||d.code){throw new Error(d.msg||'조회 실패')}
     const last=d.lastDetail||(d.trackingDetails||[]).slice(-1)[0]||{};
     o.track={complete:!!d.complete,text:[last.timeString,last.where,last.kind].filter(Boolean).join(' · ')||'조회 결과 없음',at:new Date().toLocaleString('ko-KR')};
-    if(d.complete&&o.status!=='배송완료'){o.status='배송완료'}
+    if(d.complete&&stType(o.status)!=='delivered'&&ST('delivered')){o.status=ST('delivered')}
     save();
   }catch(e){o.track={text:'불러오기 실패: '+(e.message||e)+' (택배사에서 보기 버튼을 이용하세요)',at:new Date().toLocaleString('ko-KR')};save()}
   if(!quiet&&TAB==='ship')renderShip();
 }
-async function trackAll(){const ids=DB.orders.filter(o=>o.invoice&&courier(o.courier)&&o.status!=='배송완료'&&o.status!=='취소').map(o=>o.id);toast(`${ids.length}건 조회 중...`);for(const id of ids)await trackOne(id,true);renderShip();toast('배송상태를 불러왔어요')}
+async function trackAll(){const ids=DB.orders.filter(o=>o.invoice&&courier(o.courier)&&!['delivered','cancel'].includes(stType(o.status))).map(o=>o.id);toast(`${ids.length}건 조회 중...`);for(const id of ids)await trackOne(id,true);renderShip();toast('배송상태를 불러왔어요')}

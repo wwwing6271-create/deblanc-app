@@ -1,0 +1,218 @@
+/* ================= ERP식 조회 화면 (검색조건 + 조회 표 + 더블클릭 상세) =================
+   공통 부품
+   - searchPanel(id, fields, state): 위쪽 검색조건. [조회]나 Enter로 검색, [초기화]로 기본값.
+   - grid(id, cols, rows, opt): 아래쪽 조회 표. 제목 클릭 정렬, 클릭 선택, 더블클릭 상세(터치 기기는 한 번 탭).
+*/
+const IS_TOUCH=matchMedia('(pointer:coarse)').matches;
+const GRIDS={};   // id -> {cols,rows,opt,sort,dir,sel}
+const lc=s=>String(s??'').toLowerCase();
+const has=(hay,q)=>!q||lc(hay).includes(lc(q).trim());
+const monthsAgo=n=>{const d=new Date();d.setMonth(d.getMonth()-n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+/* ---------- 검색조건 ---------- */
+function searchPanel(id,fields,state){
+  const f=x=>{
+    const v=state[x.k]??'';
+    if(x.type==='select')return`<label class="f">${x.label}<select name="${x.k}">${x.options.map(o=>{const[val,lab]=Array.isArray(o)?o:[o,o];return`<option value="${esc(val)}" ${String(v)===String(val)?'selected':''}>${esc(lab)}</option>`}).join('')}</select></label>`;
+    if(x.type==='daterange')return`<label class="f wide2">${x.label}<span class="range"><input type="date" name="${x.k}From" value="${esc(state[x.k+'From']||'')}"><i>~</i><input type="date" name="${x.k}To" value="${esc(state[x.k+'To']||'')}"></span></label>`;
+    return`<label class="f">${x.label}<input name="${x.k}" value="${esc(v)}" placeholder="${esc(x.ph||'')}" autocomplete="off"></label>`;
+  };
+  return`<form class="search" id="sp_${id}" onsubmit="event.preventDefault();doSearch('${id}')">
+    <div class="search-fields">${fields.map(f).join('')}</div>
+    <div class="search-btns"><button type="button" onclick="resetSearch('${id}')">초기화</button><button class="primary" type="submit">조회</button></div>
+  </form>`;
+}
+function readSearch(id,state){
+  const fm=$('#sp_'+id);if(!fm)return;
+  fm.querySelectorAll('input,select').forEach(el=>{state[el.name]=el.value});
+}
+
+/* ---------- 조회 표 ---------- */
+function grid(id,cols,rows,opt={}){
+  const g=GRIDS[id]=Object.assign(GRIDS[id]||{sort:opt.sort||null,dir:opt.dir||-1,sel:null},{cols,rows,opt});
+  if(g.sort){const c=cols.find(c=>c.k===g.sort);if(c){const v=c.val||(r=>r[c.k]);rows.sort((a,b)=>{const x=v(a),y=v(b);return g.dir*(x>y?1:x<y?-1:0)})}}
+  const head=cols.map(c=>`<th class="${c.n?'n':''}" style="${c.w?'width:'+c.w:''}" onclick="sortGrid('${id}','${c.k}')">${c.label}${g.sort===c.k?`<span class="arr">${g.dir<0?'▼':'▲'}</span>`:''}</th>`).join('');
+  const body=rows.map(r=>`<tr data-id="${esc(r.id)}" class="${g.sel===r.id?'sel':''}">${cols.map(c=>`<td class="${c.n?'n':''} ${c.cls||''}">${c.render?c.render(r):esc(r[c.k]??'')}</td>`).join('')}</tr>`).join('');
+  const sums=opt.sums?`<tfoot><tr>${cols.map((c,i)=>`<td class="${c.n?'n':''}">${i===0?'합계':(opt.sums[c.k]?opt.sums[c.k](rows):'')}</td>`).join('')}</tr></tfoot>`:'';
+  return`<div class="grid-bar"><span class="cnt-label">조회 결과 <b>${rows.length.toLocaleString('ko-KR')}</b>건</span><span class="hint-dbl">${IS_TOUCH?'행을 누르면 상세 보기':'행을 더블클릭하면 상세 보기'}</span><div class="grow"></div>${opt.actions||''}<button class="sm" onclick="gridCSV('${id}')">엑셀(CSV)</button></div>
+  <div class="grid-wrap">${rows.length?`<table class="grid" id="grid_${id}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${sums}</table>`:`<div class="empty">${opt.empty||'조건에 맞는 자료가 없습니다'}</div>`}</div>`;
+}
+function bindGrid(id){
+  const t=$('#grid_'+id);if(!t)return;const g=GRIDS[id];
+  t.tBodies[0].addEventListener('click',e=>{const tr=e.target.closest('tr');if(!tr)return;
+    t.querySelectorAll('tr.sel').forEach(x=>x.classList.remove('sel'));tr.classList.add('sel');g.sel=tr.dataset.id;
+    if(IS_TOUCH)g.opt.open(tr.dataset.id)});
+  t.tBodies[0].addEventListener('dblclick',e=>{const tr=e.target.closest('tr');if(tr){window.getSelection()?.removeAllRanges();g.opt.open(tr.dataset.id)}});
+}
+function sortGrid(id,k){const g=GRIDS[id];if(g.sort===k)g.dir*=-1;else{g.sort=k;g.dir=1}render()}
+function selected(id,what){const g=GRIDS[id];if(!g?.sel){toast(`먼저 표에서 ${what||'행'}을 선택하세요`);return null}return g.sel}
+function gridCSV(id){
+  const g=GRIDS[id];if(!g)return;
+  const cols=g.cols.filter(c=>c.csv!==false);
+  const cell=(c,r)=>{const v=c.csvVal?c.csvVal(r):c.val?c.val(r):r[c.k];return'"'+String(v??'').replace(/"/g,'""')+'"'};
+  const text='\ufeff'+[cols.map(c=>'"'+c.label+'"').join(','),...g.rows.map(r=>cols.map(c=>cell(c,r)).join(','))].join('\r\n');
+  download(`deblanc_${({orders:'수주',customers:'고객',items:'품목'})[id]||id}_${todayStr()}.csv`,text,'text/csv');
+}
+function screen(title,sub,panel,body){
+  $('#main').innerHTML=`<div class="toolbar"><h2>${title}</h2><span class="muted small">${sub||''}</span></div>${panel}<div class="card grid-card">${body}</div>`;
+}
+
+/* =================== 수주 조회 =================== */
+const SO_DEFAULT=()=>({dateFrom:monthsAgo(3),dateTo:'',no:'',cust:'',item:'',supplier:'',status:'진행중',pay:'',channel:'',alert:''});
+let SO=SO_DEFAULT();
+const SO_FIELDS=()=>[
+  {k:'date',label:'주문일',type:'daterange'},
+  {k:'no',label:'주문번호',ph:'D2612…'},
+  {k:'cust',label:'고객',ph:'이름·연락처·SNS'},
+  {k:'item',label:'품목·브랜드',ph:'예: 플랩백, CHANEL'},
+  {k:'supplier',label:'공급처',type:'select',options:[['','전체'],...codeNames('supplier',true)]},
+  {k:'status',label:'진행상황',type:'select',options:[['','전체'],['진행중','진행 중(배송 전)'],...STATUSES]},
+  {k:'pay',label:'결제',type:'select',options:[['','전체'],...PAY]},
+  {k:'channel',label:'판매 채널',type:'select',options:[['','전체'],...CHANNELS]},
+  {k:'alert',label:'납기 경보',type:'select',options:[['','전체'],['late','지연'],['soon','임박'],['risk','지연+임박'],['nodate','납기 미정']]}
+];
+function filterOrders(s){
+  return DB.orders.filter(o=>{
+    const c=cust(o.customerId);
+    if(s.dateFrom&&o.date<s.dateFrom)return false;
+    if(s.dateTo&&o.date>s.dateTo)return false;
+    if(!has(o.no,s.no))return false;
+    if(!has([c?.name,c?.phone,c?.handle].join(' '),s.cust))return false;
+    if(!has(o.lines.map(itemLabel).join(' '),s.item))return false;
+    if(!has(o.lines.map(l=>l.supplier||'').join(' '),s.supplier))return false;
+    if(s.status==='진행중'?!OPEN_STATUSES.includes(o.status):(s.status&&o.status!==s.status))return false;
+    if(s.pay&&o.pay!==s.pay)return false;
+    if(s.channel&&o.channel!==s.channel)return false;
+    if(s.alert){const l=ews(o).level;if(s.alert==='risk'?!['late','soon'].includes(l):l!==s.alert)return false}
+    return true;
+  }).map(o=>({...o,_cust:custName(o.customerId),_sales:oSales(o),_cost:oCost(o),_due:o.expectedDate||o.promisedDate||'',_sup:[...new Set(o.lines.map(l=>l.supplier).filter(Boolean))].join(', ')}));
+}
+function renderOrders(){
+  const rows=filterOrders(SO);
+  const cols=[
+    {k:'no',label:'주문번호',w:'110px',cls:'small mono'},
+    {k:'date',label:'주문일',render:r=>fmtDate(r.date)},
+    {k:'_cust',label:'고객',render:r=>`<b>${esc(r._cust)}</b>`},
+    {k:'channel',label:'채널',cls:'small muted'},
+    {k:'_items',label:'품목',val:r=>oItems(r),render:r=>esc(oItems(r))},
+    {k:'_sup',label:'공급처',cls:'small'},
+    {k:'_cost',label:'원가',n:1,render:r=>won(r._cost)},
+    {k:'_sales',label:'판매액',n:1,render:r=>won(r._sales)},
+    {k:'_profit',label:'이익',n:1,val:r=>r._sales-r._cost,render:r=>`<span class="${r._sales-r._cost<0?'neg':''}">${won(r._sales-r._cost)}</span>`,csvVal:r=>r._sales-r._cost},
+    {k:'_margin',label:'마진',n:1,val:r=>r._sales?(r._sales-r._cost)/r._sales:0,render:r=>pct(r._sales-r._cost,r._sales),csvVal:r=>pct(r._sales-r._cost,r._sales)},
+    {k:'pay',label:'결제',cls:'small'},
+    {k:'status',label:'진행상황',render:r=>`<span class="st">${r.status}</span>`},
+    {k:'_due',label:'예상 납기',render:r=>`${fmtDate(r._due)} ${ewsBadge(r)}`,csvVal:r=>r._due}
+  ];
+  screen('수주','검색조건을 넣고 조회하세요',searchPanel('orders',SO_FIELDS(),SO),
+    grid('orders',cols,rows,{sort:'date',dir:-1,open:id=>orderModal(id),
+      actions:`<button class="sm primary" onclick="orderModal()">+ 수주 입력</button><button class="sm" onclick="const id=selected('orders','수주');if(id)orderModal(id)">상세</button><button class="sm danger" onclick="const id=selected('orders','수주');if(id)delOrder(id)">삭제</button>`,
+      sums:{_cost:r=>won(r.reduce((s,x)=>s+x._cost,0)),_sales:r=>won(r.reduce((s,x)=>s+x._sales,0)),_profit:r=>won(r.reduce((s,x)=>s+x._sales-x._cost,0)),_margin:r=>{const s=r.reduce((a,x)=>a+x._sales,0);return pct(s-r.reduce((a,x)=>a+x._cost,0),s)}},
+      empty:DB.orders.length?'조건에 맞는 수주가 없습니다. 검색조건을 바꾸거나 [초기화]를 눌러보세요.':'아직 수주가 없습니다. [+ 수주 입력]으로 시작하세요.'}));
+  bindGrid('orders');
+}
+
+/* =================== 고객 조회 =================== */
+const SC_DEFAULT=()=>({name:'',phone:'',handle:'',channel:'',open:'',lastFrom:'',lastTo:''});
+let SC=SC_DEFAULT();
+const SC_FIELDS=()=>[
+  {k:'name',label:'이름'},
+  {k:'phone',label:'연락처'},
+  {k:'handle',label:'SNS 아이디'},
+  {k:'channel',label:'주 채널',type:'select',options:[['','전체'],...CHANNELS]},
+  {k:'open',label:'진행 중 주문',type:'select',options:[['','전체'],['y','있음'],['risk','납기 지연·임박 있음'],['n','없음']]},
+  {k:'last',label:'최근 주문일',type:'daterange'}
+];
+function custStats(c){const os=DB.orders.filter(o=>o.customerId===c.id&&!isCancel(o));return{n:os.length,total:os.reduce((s,o)=>s+oSales(o),0),profit:os.reduce((s,o)=>s+oSales(o)-oCost(o),0),last:os.map(o=>o.date).sort().slice(-1)[0]||'',open:os.filter(o=>OPEN_STATUSES.includes(o.status)).length,risk:os.filter(o=>['late','soon'].includes(ews(o).level)).length}}
+function renderCustomers(){
+  const s=SC;
+  const rows=DB.customers.map(c=>({...c,...custStats(c)})).filter(c=>
+    has(c.name,s.name)&&has(c.phone,s.phone)&&has(c.handle,s.handle)&&(!s.channel||c.channel===s.channel)&&
+    (!s.open||(s.open==='y'?c.open>0:s.open==='n'?c.open===0:c.risk>0))&&
+    (!s.lastFrom||c.last>=s.lastFrom)&&(!s.lastTo||(c.last&&c.last<=s.lastTo)));
+  const cols=[
+    {k:'name',label:'이름',render:r=>`<b>${esc(r.name)}</b>`},
+    {k:'phone',label:'연락처'},
+    {k:'channel',label:'채널',cls:'small'},
+    {k:'handle',label:'SNS',cls:'small muted'},
+    {k:'n',label:'구매 건수',n:1},
+    {k:'total',label:'누적 구매액',n:1,render:r=>won(r.total)},
+    {k:'profit',label:'누적 이익',n:1,render:r=>won(r.profit)},
+    {k:'last',label:'최근 주문',render:r=>fmtDate(r.last)},
+    {k:'open',label:'진행 중',render:r=>`${r.open?r.open+'건':''} ${r.risk?`<span class="badge b-crit">${r.risk}</span>`:''}`},
+    {k:'memo',label:'메모',cls:'small muted clip'}
+  ];
+  screen('고객','',searchPanel('customers',SC_FIELDS(),SC),
+    grid('customers',cols,rows,{sort:'last',dir:-1,open:id=>custDetail(id),
+      actions:`<button class="sm primary" onclick="custModal()">+ 고객 등록</button><button class="sm" onclick="const id=selected('customers','고객');if(id)custDetail(id)">상세</button><button class="sm danger" onclick="const id=selected('customers','고객');if(id)delCust(id)">삭제</button>`,
+      sums:{n:r=>r.reduce((a,x)=>a+x.n,0),total:r=>won(r.reduce((a,x)=>a+x.total,0)),profit:r=>won(r.reduce((a,x)=>a+x.profit,0))},
+      empty:DB.customers.length?'조건에 맞는 고객이 없습니다.':'아직 고객이 없습니다. 수주를 입력하면 자동으로 등록돼요.'}));
+  bindGrid('customers');
+}
+function detailGrid(pairs){return`<dl class="detail">${pairs.map(([k,v])=>`<div><dt>${k}</dt><dd>${v||'<span class="muted">-</span>'}</dd></div>`).join('')}</dl>`}
+function custDetail(id){
+  const c=cust(id);if(!c)return;const st=custStats(c);
+  const os=DB.orders.filter(o=>o.customerId===id).sort((a,b)=>b.date.localeCompare(a.date));
+  openModal(`<h2>고객 상세 · ${esc(c.name)} <button onclick="closeModal()">닫기</button></h2>
+  ${detailGrid([['이름',esc(c.name)],['연락처',esc(c.phone)],['주 채널',esc(c.channel)],['SNS 아이디',esc(c.handle)],['주소',esc(c.address)],['등록일',fmtDate(c.createdAt)],['메모',esc(c.memo)]])}
+  <div class="mini-kpis"><div><span>구매 건수</span><b>${st.n}건</b></div><div><span>누적 구매액</span><b>${won(st.total)}</b></div><div><span>누적 이익</span><b>${won(st.profit)}</b></div><div><span>진행 중</span><b>${st.open}건</b></div></div>
+  <h3>주문 내역 <span class="muted small">행을 ${IS_TOUCH?'누르면':'더블클릭하면'} 수주 상세</span></h3>
+  ${os.length?`<div class="grid-wrap short"><table class="grid"><thead><tr><th>주문번호</th><th>주문일</th><th>품목</th><th class="n">판매액</th><th class="n">이익</th><th>진행상황</th><th>납기</th><th>안내</th></tr></thead><tbody>
+  ${os.map(o=>`<tr ${IS_TOUCH?'onclick':'ondblclick'}="orderModal('${o.id}')"><td class="small mono">${esc(o.no)}</td><td>${fmtDate(o.date)}</td><td>${esc(oItems(o))}</td><td class="n">${won(oSales(o))}</td><td class="n">${won(oSales(o)-oCost(o))}</td><td><span class="st">${o.status}</span></td><td>${ewsBadge(o)}</td><td>${(o.history||[]).length}회</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">주문이 없습니다</div>'}
+  <div class="foot"><button class="danger" onclick="delCust('${id}')">삭제</button><div class="grow"></div><button onclick="custModal('${id}')">정보 수정</button><button class="primary" onclick="orderModal(null,'${id}')">이 고객으로 수주 입력</button></div>`);
+}
+
+/* =================== 품목 조회 =================== */
+const SI_DEFAULT=()=>({brand:'',name:'',category:'',supplier:'',auto:'',sold:''});
+let SI=SI_DEFAULT();
+const SI_FIELDS=()=>[
+  {k:'brand',label:'브랜드'},
+  {k:'name',label:'품목명'},
+  {k:'category',label:'분류',type:'select',options:[['','전체'],...codeNames('category',true)]},
+  {k:'supplier',label:'공급처',type:'select',options:[['','전체'],...codeNames('supplier',true)]},
+  {k:'auto',label:'등록 방식',type:'select',options:[['','전체'],['auto','수주에서 자동 등록'],['manual','직접 등록']]},
+  {k:'sold',label:'판매 실적',type:'select',options:[['','전체'],['y','판매 있음'],['n','판매 없음']]}
+];
+function itemStats(id){const st={qty:0,sales:0,cost:0,orders:0,last:''};DB.orders.filter(o=>!isCancel(o)).forEach(o=>{let hit=false;o.lines.forEach(l=>{if(l.itemId!==id)return;hit=true;st.qty+=num(l.qty);st.sales+=lineSales(l);st.cost+=lineCost(l)});if(hit){st.orders++;if(o.date>st.last)st.last=o.date}});return st}
+function renderItems(){
+  const s=SI;
+  const rows=DB.items.map(i=>({...i,...itemStats(i.id)})).filter(i=>
+    has(i.brand,s.brand)&&has(i.name,s.name)&&has(i.category,s.category)&&has(i.supplier,s.supplier)&&
+    (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.sold||(s.sold==='y'?i.qty>0:i.qty===0)));
+  const cols=[
+    {k:'brand',label:'브랜드'},
+    {k:'name',label:'품목명',render:r=>`<b>${esc(r.name)}</b>${r.auto?' <span class="badge b-gray" title="수주 입력 때 자동 등록됨">자동</span>':''}`},
+    {k:'category',label:'분류',cls:'small'},
+    {k:'supplier',label:'공급처',cls:'small'},
+    {k:'cost',label:'기본 원가',n:1,render:r=>won(r.cost)},
+    {k:'price',label:'기본 판매가',n:1,render:r=>won(r.price)},
+    {k:'_m',label:'기본 마진',n:1,val:r=>num(r.price)-num(r.cost),render:r=>`${won(num(r.price)-num(r.cost))} <span class="muted small">${pct(num(r.price)-num(r.cost),num(r.price))}</span>`,csvVal:r=>num(r.price)-num(r.cost)},
+    {k:'qty',label:'판매 수량',n:1},
+    {k:'sales',label:'누적 판매액',n:1,render:r=>won(r.sales)},
+    {k:'_p',label:'누적 이익',n:1,val:r=>r.sales-r.cost,render:r=>won(r.sales-r.cost),csvVal:r=>r.sales-r.cost},
+    {k:'last',label:'최근 판매',render:r=>fmtDate(r.last)}
+  ];
+  screen('품목','',searchPanel('items',SI_FIELDS(),SI),
+    grid('items',cols,rows,{sort:'brand',dir:1,open:id=>itemDetail(id),
+      actions:`<button class="sm primary" onclick="itemModal()">+ 품목 등록</button><button class="sm" onclick="const id=selected('items','품목');if(id)itemDetail(id)">상세</button><button class="sm danger" onclick="const id=selected('items','품목');if(id)delItem(id)">삭제</button>`,
+      sums:{qty:r=>r.reduce((a,x)=>a+x.qty,0),sales:r=>won(r.reduce((a,x)=>a+x.sales,0)),_p:r=>won(r.reduce((a,x)=>a+x.sales-x.cost,0))},
+      empty:DB.items.length?'조건에 맞는 품목이 없습니다.':'아직 품목이 없습니다. 직접 등록하거나, 수주를 입력하면 자동으로 등록돼요.'}));
+  bindGrid('items');
+}
+function itemDetail(id){
+  const i=DB.items.find(x=>x.id===id);if(!i)return;const st=itemStats(id);
+  const hist=[];DB.orders.forEach(o=>o.lines.forEach(l=>{if(l.itemId===id)hist.push({o,l})}));
+  hist.sort((a,b)=>b.o.date.localeCompare(a.o.date));
+  openModal(`<h2>품목 상세 · ${esc(itemLabel(i))} <button onclick="closeModal()">닫기</button></h2>
+  ${detailGrid([['브랜드',esc(i.brand)],['품목명',esc(i.name)],['분류',esc(i.category)],['공급처',esc(i.supplier)],['기본 원가',won(i.cost)],['기본 판매가',won(i.price)],['기본 마진',`${won(num(i.price)-num(i.cost))} (${pct(num(i.price)-num(i.cost),num(i.price))})`],['등록',[i.createdAt?fmtDate(i.createdAt):'',i.auto?'수주에서 자동 등록':'직접 등록'].filter(Boolean).join(' · ')],['메모',esc(i.memo)]])}
+  <div class="mini-kpis"><div><span>판매 수량</span><b>${st.qty}개</b></div><div><span>누적 판매액</span><b>${won(st.sales)}</b></div><div><span>누적 이익</span><b>${won(st.sales-st.cost)}</b></div><div><span>실제 평균 마진</span><b>${pct(st.sales-st.cost,st.sales)}</b></div></div>
+  <h3>판매 내역 <span class="muted small">행을 ${IS_TOUCH?'누르면':'더블클릭하면'} 수주 상세</span></h3>
+  ${hist.length?`<div class="grid-wrap short"><table class="grid"><thead><tr><th>주문일</th><th>고객</th><th class="n">수량</th><th class="n">원가</th><th class="n">판매가</th><th class="n">이익</th><th>진행상황</th></tr></thead><tbody>
+  ${hist.map(({o,l})=>`<tr ${IS_TOUCH?'onclick':'ondblclick'}="orderModal('${o.id}')"><td>${fmtDate(o.date)}</td><td>${esc(custName(o.customerId))}</td><td class="n">${l.qty}</td><td class="n">${won(l.cost)}</td><td class="n">${won(l.price)}</td><td class="n">${won(lineSales(l)-lineCost(l))}</td><td><span class="st">${o.status}</span></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">아직 판매 내역이 없습니다</div>'}
+  <div class="foot"><button class="danger" onclick="delItem('${id}')">삭제</button><div class="grow"></div><button class="primary" onclick="itemModal('${id}')">정보 수정</button></div>`);
+}
+
+/* ---------- 검색 실행·초기화 ---------- */
+const SEARCH={orders:{get:()=>SO,reset:()=>{SO=SO_DEFAULT()}},customers:{get:()=>SC,reset:()=>{SC=SC_DEFAULT()}},items:{get:()=>SI,reset:()=>{SI=SI_DEFAULT()}}};
+function doSearch(id){readSearch(id,SEARCH[id].get());if(GRIDS[id])GRIDS[id].sel=null;render()}
+function resetSearch(id){SEARCH[id].reset();if(GRIDS[id])GRIDS[id].sel=null;render()}

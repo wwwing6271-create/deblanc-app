@@ -1,21 +1,25 @@
 /* ================= 데이터 ================= */
 const KEY='deblanc_db_v1';
-const STATUSES=['주문접수','해외발주','해외배송중','통관중','국내입고','발송완료','배송완료','취소'];
-const OPEN_STATUSES=['주문접수','해외발주','해외배송중','통관중','국내입고'];
-const CHANNELS=['인스타그램','스레드','블로그','지인/기타'];
-const PAY=['미입금','예약금','완납'];
-const STATUS_DESC={
-  '주문접수':'주문이 접수되어 현지 상품 확보를 준비하고 있습니다.',
-  '해외발주':'현지에서 상품 확보 및 발주가 진행 중입니다.',
-  '해외배송중':'상품이 현지에서 출발하여 국내로 배송 중입니다.',
-  '통관중':'상품이 국내에 도착하여 세관 통관 절차를 진행하고 있습니다.',
-  '국내입고':'상품이 국내에 입고되어 검수 후 발송 준비 중입니다.',
-  '발송완료':'상품이 발송되었습니다.',
-  '배송완료':'배송이 완료되었습니다.',
-  '취소':'주문이 취소되었습니다.'
-};
+/* 공통코드 기본값 (설정 > 공통코드에서 바꿀 수 있음. 실제 값은 DB.settings.codes) */
+const STATUS_TYPES=[['open','진행 중'],['ready','발송 대기'],['shipped','발송 완료'],['delivered','배송 완료'],['cancel','취소']];
+const DEFAULT_STATUS=[
+  {name:'주문접수',type:'open',desc:'주문이 접수되어 현지 상품 확보를 준비하고 있습니다.'},
+  {name:'해외발주',type:'open',desc:'현지에서 상품 확보 및 발주가 진행 중입니다.'},
+  {name:'해외배송중',type:'open',desc:'상품이 현지에서 출발하여 국내로 배송 중입니다.'},
+  {name:'통관중',type:'open',desc:'상품이 국내에 도착하여 세관 통관 절차를 진행하고 있습니다.'},
+  {name:'국내입고',type:'ready',desc:'상품이 국내에 입고되어 검수 후 발송 준비 중입니다.'},
+  {name:'발송완료',type:'shipped',desc:'상품이 발송되었습니다.'},
+  {name:'배송완료',type:'delivered',desc:'배송이 완료되었습니다.'},
+  {name:'취소',type:'cancel',desc:'주문이 취소되었습니다.'}
+];
+/* 아래 목록들은 applyCodes()가 DB.settings.codes에서 다시 채운다 */
+let STATUSES=DEFAULT_STATUS.map(s=>s.name);
+let OPEN_STATUSES=DEFAULT_STATUS.filter(s=>s.type==='open'||s.type==='ready').map(s=>s.name);
+let CHANNELS=['인스타그램','스레드','블로그','지인/기타'];
+let PAY=['미입금','예약금','완납'];
+let STATUS_DESC=Object.fromEntries(DEFAULT_STATUS.map(s=>[s.name,s.desc]));
 /* 택배사: 조회 링크 + 스마트택배(스윗트래커) 코드 */
-const COURIERS=[
+const DEFAULT_COURIERS=[
   {name:'CJ대한통운',code:'04',url:'https://trace.cjlogistics.com/next/tracking.html?wblNo={no}'},
   {name:'우체국택배',code:'01',url:'https://service.epost.go.kr/trace.RetrieveDomRigiTraceList.comm?sid1={no}'},
   {name:'한진택배',code:'05',url:'https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillResult.do?mCode=MN038&schLang=KR&wblnumText2={no}'},
@@ -56,8 +60,32 @@ const DEFAULT_TEMPLATES=[
 
 오래 기다려주셔서 감사합니다. 받아보시고 문의사항 있으시면 연락 주세요.`}
 ];
-function blankDB(){return{customers:[],items:[],orders:[],settings:{warnDays:7,autoRegister:true,trackerKey:'',templates:JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),lastBackup:null}}}
+function blankDB(){return{customers:[],items:[],orders:[],settings:{warnDays:7,autoRegister:true,trackerKey:'',templates:JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),lastBackup:null,codes:defaultCodes()}}}
 let DB=load();
-function normalize(d){const b=blankDB();d.settings=Object.assign(b.settings,d.settings||{});d.customers=d.customers||[];d.items=d.items||[];d.orders=d.orders||[];return d}
+function normalize(d){const b=blankDB();d.settings=Object.assign(b.settings,d.settings||{});if(!d.settings.codes)d.settings.codes=defaultCodes();d.customers=d.customers||[];d.items=d.items||[];d.orders=d.orders||[];return d}
 function load(){return blankDB()} /* 클라우드 버전: 로그인 후 cloud.js가 채운다 */
 function save(){DB.savedAt=new Date().toISOString();cloudSave();renderNav();renderBackupNote()}
+
+let COURIERS=DEFAULT_COURIERS;
+function defaultCodes(){return{
+  status:JSON.parse(JSON.stringify(DEFAULT_STATUS)),
+  pay:['미입금','예약금','완납'].map(name=>({name,use:true})),
+  channel:['인스타그램','스레드','블로그','지인/기타'].map(name=>({name,use:true})),
+  category:['가방','지갑','신발','의류','주얼리','시계','액세서리'].map(name=>({name,use:true})),
+  supplier:[],
+  courier:DEFAULT_COURIERS.map(c=>({...c,use:true}))
+}}
+/* 진행상황 유형 도우미 */
+const stType=name=>(DB.settings.codes?.status||DEFAULT_STATUS).find(s=>s.name===name)?.type||'open';
+const ST=type=>(DB.settings.codes?.status||DEFAULT_STATUS).find(s=>s.type===type)?.name||'';
+const isCancel=o=>stType(o.status)==='cancel';
+function applyCodes(){
+  const c=DB.settings.codes;
+  const used=a=>a.filter(x=>x.use!==false);
+  STATUSES=c.status.map(s=>s.name);
+  OPEN_STATUSES=c.status.filter(s=>s.type==='open'||s.type==='ready').map(s=>s.name);
+  STATUS_DESC=Object.fromEntries(c.status.map(s=>[s.name,s.desc||'']));
+  PAY=used(c.pay).map(x=>x.name);
+  CHANNELS=used(c.channel).map(x=>x.name);
+  COURIERS=used(c.courier);
+}
