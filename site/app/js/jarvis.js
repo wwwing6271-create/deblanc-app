@@ -1,0 +1,192 @@
+/* ================= JARVIS (AI 비서) =================
+   - 오른쪽 아래 [JARVIS] 버튼 → 대화 창. 글로 쓰거나 마이크로 말해서 질문·지시한다.
+   - 서버 기능(rapid-task, kind:'ask')이 Gemini에 자료와 질문을 보내 답을 받는다. 키는 서버에만 있다.
+   - 고객 이름·연락처·주소·SNS·메모는 보내지 않는다. 고객은 C001 같은 번호로 바꿔 보내고, 답이 오면 화면에서 이름으로 되돌린다.
+   - 자료를 바꾸는 지시(진행상황 변경, 고정비 추가, 삭제 등)는 AI가 '제안 카드'로만 돌려주고,
+     사용자가 [적용]을 눌러야 바뀐다. 적용 전 화면에서 값이 맞는지 다시 검사한다.
+*/
+const JV={msgs:[],busy:false,voice:false,rec:null,listening:false,map:null};
+
+/* ---------- 고객 가명 ---------- */
+function jvMap(){
+  const all=[...DB.customers,...DB.trash.customers].slice().sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+  const toCode={},toName={};all.forEach((c,i)=>{const k='C'+String(i+1).padStart(3,'0');toCode[c.id]=k;toName[k]=c.name});
+  return JV.map={toCode,toName,list:all};
+}
+function jvPseudo(text){ // 질문 속 고객 이름·SNS 아이디를 번호로
+  const m=JV.map||jvMap();let t=String(text);
+  const keys=[];m.list.forEach(c=>{if(c.name&&c.name.length>=2)keys.push([c.name,m.toCode[c.id]]);if(c.handle&&c.handle.length>=3)keys.push([c.handle,m.toCode[c.id]]);if(c.phone&&c.phone.replace(/\D/g,'').length>=8)keys.push([c.phone,m.toCode[c.id]])});
+  keys.sort((a,b)=>b[0].length-a[0].length).forEach(([k,v])=>{t=t.split(k).join(v)});
+  return t;
+}
+const jvReal=text=>String(text??'').replace(/\bC\d{3}\b/g,k=>{const n=JV.map?.toName[k];return n?`${n}(${k})`:k});
+const jvName=text=>String(text??'').replace(/\bC\d{3}\b/g,k=>JV.map?.toName[k]||k);
+
+/* ---------- AI에 보낼 자료 ---------- */
+function jvContext(){
+  const m=jvMap();const now=ym(new Date());const R=v=>Math.round(v||0);
+  const orders=DB.orders.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,600);
+  const months=[...Array(24)].map((_,i)=>ymAdd(now,-23+i));
+  const ls=dsLinesAll();
+  return{
+    오늘:todayStr(),이번달:now,임박기준일:num(DB.settings.warnDays),
+    허용값:{진행상황:STATUSES,배송전진행상황:OPEN_STATUSES,결제:PAY,배송구분:SHIPS,판매채널:CHANNELS,고정비분류:codeNames('costcat'),택배사:COURIERS.map(c=>c.name),화면:TABS.map(t=>t[0]+'='+t[1])},
+    월별손익_최근24개월:months.map(mm=>{const a=agg(ls.filter(x=>x.month===mm));const f=costSum(mm);return[mm,R(a.sales),R(a.cost),R(a.profit),R(f),R(a.profit-f),a.count]}),
+    월별손익_열:['월','판매액','상품원가','매출총이익','고정비','영업이익','주문수'],
+    수주_열:['주문번호','주문일','고객','채널','배송구분','결제','진행상황','약속납기','예상납기','납기경보','품목(브랜드 이름 x수량)','공급처','판매액','원가','택배사','송장'],
+    수주:orders.map(o=>{const e=ews(o);return[o.no,o.date,m.toCode[o.customerId]||'',o.channel||'',o.ship||'',o.pay||'',o.status,o.promisedDate||'',o.expectedDate||'',
+      {late:`지연${-e.d}일`,soon:`D-${e.d}`,ok:`D-${e.d}`,nodate:'납기미정',done:''}[e.level],o.lines.map(l=>itemLabel(l)+(num(l.qty)>1?' x'+l.qty:'')).join(', '),[...new Set(o.lines.map(l=>l.supplier).filter(Boolean))].join(', '),R(oSales(o)),R(oCost(o)),o.courier||'',o.invoice?'있음':'']}),
+    수주_참고:DB.orders.length>600?`최근 600건만 보냄(전체 ${DB.orders.length}건). 월별 합계는 월별손익을 쓸 것`:`전체 ${DB.orders.length}건`,
+    고객_열:['번호','주채널','첫주문일','최근주문일','주문수','누적판매액'],
+    고객:DB.customers.map(c=>{const os=DB.orders.filter(o=>o.customerId===c.id&&!isCancel(o)).map(o=>o.date).sort();return[m.toCode[c.id],c.channel||'',os[0]||'',os[os.length-1]||'',os.length,R(DB.orders.filter(o=>o.customerId===c.id&&!isCancel(o)).reduce((s,o)=>s+oSales(o),0))]}),
+    품목_열:['브랜드','품목명','분류','공급처','기본원가','기본판매가'],
+    품목:DB.items.map(i=>[i.brand||'',i.name,i.category||'',i.supplier||'',R(num(i.cost)),R(num(i.price))]),
+    고정비_열:['이름','분류','금액','주기','시작월','끝월'],
+    고정비:DB.costs.map(c=>[c.name,c.category,R(num(c.amount)),cycleName(c.cycle),c.from,c.cycle==='once'?c.from:(c.to||'계속')])
+  };
+}
+function dsLinesAll(){const out=[];DB.orders.forEach(o=>{if(isCancel(o))return;o.lines.forEach(l=>out.push(lineObj(o,l)))});return out}
+
+/* ---------- 창 ---------- */
+function jvButton(){
+  if($('#jvFab'))return;
+  const b=document.createElement('button');b.id='jvFab';b.className='jv-fab';b.innerHTML='<span class="jv-dot"></span>JARVIS';b.title='AI 비서에게 묻거나 지시하기';b.onclick=jvOpen;document.body.appendChild(b);
+}
+function jvOpen(){
+  let p=$('#jvPanel');
+  if(!p){p=document.createElement('aside');p.id='jvPanel';p.className='jv-panel';document.body.appendChild(p)}
+  const canMic=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
+  p.innerHTML=`<div class="jv-top"><div><span class="ai-chip">JARVIS</span><h3>무엇을 도와드릴까요?</h3><div class="muted small">자료로 답하고, 지시는 확인 후 적용해요</div></div>
+    <div class="ai-btns"><label class="jv-voice" title="답을 소리로 읽어줘요"><input type="checkbox" ${JV.voice?'checked':''} onchange="JV.voice=this.checked;if(!this.checked)speechSynthesis?.cancel()"> 읽어주기</label><button class="sm" onclick="jvClear()">새 대화</button><button class="sm" onclick="jvClose()">닫기</button></div></div>
+    <div class="jv-log" id="jvLog"></div>
+    <form class="jv-in" onsubmit="event.preventDefault();jvSend()">
+      ${canMic?`<button type="button" class="jv-mic ${JV.listening?'on':''}" id="jvMic" onclick="jvMic()" title="말로 하기">${JV.listening?'듣는 중':'말하기'}</button>`:''}
+      <textarea id="jvQ" rows="1" placeholder="무엇이든 물어보세요" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();jvSend()}"></textarea>
+      <button class="primary" type="submit" id="jvSendBtn">보내기</button>
+    </form>`;
+  document.body.classList.add('jv-open');
+  jvRenderLog();setTimeout(()=>$('#jvQ')?.focus(),50);
+}
+function jvClose(){document.body.classList.remove('jv-open');if(JV.rec&&JV.listening)JV.rec.stop();window.speechSynthesis?.cancel()}
+function jvClear(){JV.msgs=[];jvRenderLog()}
+const JV_SUGGEST=['이번 달 영업이익은 얼마야?','지연되거나 임박한 주문 정리해줘','올해 가장 많이 산 고객 TOP 5','마진이 낮은 품목은?','고정비 중 가장 큰 항목은?','인스타그램 광고비 월 150만 원 고정비로 추가해줘'];
+function jvRenderLog(){
+  const el=$('#jvLog');if(!el)return;
+  if(!JV.msgs.length){el.innerHTML=`<div class="jv-hello"><p>판매·납기·고객·고정비 자료를 보고 답해드려요. 이렇게 물어보세요.</p><div class="jv-sug">${JV_SUGGEST.map(s=>`<button class="sm" onclick="jvAsk(this.textContent)">${esc(s)}</button>`).join('')}</div>
+    <p class="muted small">고객 이름·연락처는 AI에 보내지 않고 번호로 바꿔 보내요. 자료를 바꾸는 지시는 [적용]을 눌러야 반영돼요.</p></div>`;return}
+  el.innerHTML=JV.msgs.map((m,i)=>m.role==='user'?`<div class="jv-msg me">${esc(m.text)}</div>`
+    :m.loading?`<div class="jv-msg ai loading"><div class="sk"></div><div class="sk short"></div></div>`
+    :m.error?`<div class="jv-msg ai err">${esc(m.text)}${m.retry?` <button class="sm" onclick="jvRetry()">다시 시도</button>`:''}</div>`
+    :`<div class="jv-msg ai"><div class="jv-ans">${jvFormat(m.text)}</div>${(m.actions||[]).map((a,j)=>jvActionCard(a,i,j)).join('')}${m.model?`<div class="jv-model">${esc(m.model)}${m.note?' · '+m.note:''}</div>`:''}</div>`).join('');
+  el.scrollTop=el.scrollHeight;
+}
+function jvFormat(t){return esc(jvName(t)).replace(/\n/g,'<br>')}
+
+/* ---------- 묻기 ---------- */
+function jvAsk(q){const t=$('#jvQ');if(t)t.value=q;jvSend()}
+function jvRetry(){const last=[...JV.msgs].reverse().find(m=>m.role==='user');if(!last)return;JV.msgs=JV.msgs.filter(m=>!m.error);JV.msgs.pop();jvSend(last.text)}
+async function jvSend(text){
+  const q=(text??$('#jvQ')?.value??'').trim();if(!q||JV.busy)return;
+  if($('#jvQ'))$('#jvQ').value='';
+  const hist=JV.msgs.filter(m=>!m.loading&&!m.error).slice(-6).map(m=>({role:m.role,text:jvPseudo(m.role==='user'?m.text:jvName(m.text)).slice(0,1500)}));
+  JV.msgs.push({role:'user',text:q});const ph={role:'ai',loading:true};JV.msgs.push(ph);JV.busy=true;jvRenderLog();
+  const done=r=>{Object.assign(ph,r,{loading:false});JV.busy=false;jvRenderLog();if(JV.voice&&r.text&&!r.error)jvSpeak(jvName(r.text))};
+  if(PREVIEW){setTimeout(()=>done(jvPreviewAnswer(q)),400);return}
+  try{
+    const{data:{session}}=await SB.auth.getSession();
+    if(!session){sessionExpired();return}
+    const res=await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/${AI_FN}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token},
+      body:JSON.stringify({kind:'ask',question:jvPseudo(q),history:hist,data:jvContext()})});
+    const r=await res.json().catch(()=>({}));
+    if(!res.ok)throw Object.assign(new Error(r.error||String(res.status)),{status:res.status,detail:r.message||''});
+    done({text:r.answer||'(답이 비어 있어요)',actions:(r.actions||[]).slice(0,6).map(jvNormAction),model:r.model});
+  }catch(e){
+    const m=e.message==='bad_kind'?'서버 기능이 아직 예전 버전이에요. Supabase의 rapid-task 코드를 새 코드로 바꿔 주세요.':
+      e.status===404?'AI 기능 설정이 아직 안 되어 있어요. (Supabase의 rapid-task)':
+      e.message==='no_key'?'Gemini 키가 아직 등록되지 않았어요.':
+      e.message==='too_large'?'보낼 자료가 너무 많아요. 질문을 조금 좁혀 주세요.':
+      e.message==='gemini'?`Gemini 호출이 실패했어요. ${e.detail||''}`:
+      e.status===401?'로그인 확인에 실패했어요. 다시 로그인해 주세요.':
+      e.status===403?'관리자 2단계 인증 상태에서만 쓸 수 있어요.':`답을 가져오지 못했어요. (${e.message})`;
+    done({error:true,retry:true,text:m});
+  }
+}
+function jvPreviewAnswer(q){
+  const late=DB.orders.filter(o=>ews(o).level==='late');const now=ym(new Date());
+  const a=agg(dsLinesAll().filter(x=>x.month===now)),f=costSum(now);
+  const acts=[];if(late[0])acts.push(jvNormAction({type:'open_order',orderNo:late[0].no,reason:'가장 먼저 챙길 지연 주문'}));
+  if(/고정비|광고비/.test(q)&&/추가|등록|넣어/.test(q))acts.push(jvNormAction({type:'add_cost',costName:'인스타그램 광고',costCategory:'광고비',amount:1500000,costType:'monthly',month:now,reason:'말씀하신 고정비'}));
+  return{text:`미리보기에서는 AI가 연결되지 않아 예시로 답해요.\n이번 달 판매액은 ${won(a.sales)}, 매출총이익 ${won(a.profit)}, 고정비 ${won(f)}, 영업이익 ${won(a.profit-f)}예요. 지연 주문은 ${late.length}건이에요.\n실제 사이트에서는 Gemini가 질문에 맞춰 답해요.`,actions:acts,model:'미리보기'};
+}
+
+/* ---------- 지시(제안 카드) ---------- */
+const JV_TYPES={update_order:'수주 변경',add_cost:'고정비 추가',delete_order:'수주 삭제',open_order:'수주 열기',draft_message:'고객 안내 문자',navigate:'화면 이동'};
+const jvOrd=no=>DB.orders.find(o=>o.no===String(no||'').trim());
+const isDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')&&!isNaN(new Date(s+'T00:00:00'));
+const isMonth=s=>/^\d{4}-(0[1-9]|1[0-2])$/.test(s||'');
+function jvNormAction(a){a={...a};['orderNo','status','pay','courier','invoice','memo','costName','costCategory','costType','month','tab','expectedDate','promisedDate'].forEach(k=>{if(a[k]!=null)a[k]=String(a[k]).trim()});if(a.amount!=null)a.amount=num(a.amount);return a}
+function jvCheck(a){ // 적용 전에 값 검사: 문제 있으면 이유 문자열
+  if(!JV_TYPES[a.type])return'알 수 없는 지시예요';
+  if(['update_order','delete_order','open_order','draft_message'].includes(a.type)){const o=jvOrd(a.orderNo);if(!o)return`주문번호 ${a.orderNo||'(없음)'}를 찾을 수 없어요`}
+  if(a.type==='update_order'){
+    const ch=jvChanges(a);if(!ch.length)return'바꿀 내용이 없어요';
+    if(a.status&&!STATUSES.includes(a.status))return`'${a.status}'는 진행상황 목록에 없어요`;
+    if(a.pay&&!PAY.includes(a.pay))return`'${a.pay}'는 결제 목록에 없어요`;
+    if(a.courier&&!COURIERS.some(c=>c.name===a.courier))return`'${a.courier}'는 택배사 목록에 없어요`;
+    for(const k of['expectedDate','promisedDate'])if(a[k]&&!isDate(a[k]))return`날짜 형식이 맞지 않아요 (${a[k]})`;
+  }
+  if(a.type==='add_cost'){
+    if(!a.costName)return'고정비 이름이 없어요';if(!(a.amount>0))return'금액이 없어요';
+    if(!['monthly','once'].includes(a.costType))return'주기(매월/한 번)가 없어요';if(!isMonth(a.month))return'시작 월이 없어요';
+  }
+  if(a.type==='navigate'&&!TABS.some(t=>t[0]===a.tab))return'없는 화면이에요';
+  return'';
+}
+function jvChanges(a){
+  const o=jvOrd(a.orderNo);if(!o)return[];
+  const F=[['status','진행상황'],['expectedDate','예상 납기'],['promisedDate','약속 납기'],['pay','결제'],['courier','택배사'],['invoice','송장번호'],['memo','메모']];
+  return F.filter(([k])=>a[k]!=null&&a[k]!==''&&a[k]!==(o[k]||'')).map(([k,l])=>({k,l,from:o[k]||'',to:a[k]}));
+}
+function jvActionCard(a,i,j){
+  const err=a.applied?'':jvCheck(a);const o=jvOrd(a.orderNo);
+  const who=o?`<b>${esc(o.no)}</b> · ${esc(custName(o.customerId))} · ${esc(oItems(o))}`:'';
+  let body='';
+  if(a.type==='update_order')body=`${who}<ul class="jv-diff">${jvChanges(a).map(c=>`<li>${c.l}: <s>${esc(c.k.endsWith('Date')?fmtDate(c.from):c.from||'-')}</s> → <b>${esc(c.k.endsWith('Date')?fmtDate(c.to):c.to)}</b></li>`).join('')}</ul>`;
+  else if(a.type==='add_cost')body=`<b>${esc(a.costName)}</b> · ${esc(a.costCategory||'기타')} · ${won(a.amount)} · ${a.costType==='once'?'한 번 ('+esc(a.month)+')':'매월 ('+esc(a.month)+'부터)'}`;
+  else if(a.type==='delete_order')body=`${who}<div class="muted small">삭제 표시만 하고, 나중에 복원할 수 있어요</div>`;
+  else if(['open_order','draft_message'].includes(a.type))body=who;
+  else if(a.type==='navigate')body=esc((TABS.find(t=>t[0]===a.tab)||[])[1]||a.tab);
+  const btn=a.applied?`<span class="badge b-good">${esc(a.applied)}</span>`:err?`<span class="badge b-crit">적용 불가</span>`
+    :`<button class="sm ${['update_order','add_cost','delete_order'].includes(a.type)?'primary':''} ${a.type==='delete_order'?'danger':''}" onclick="jvApply(${i},${j})">${{update_order:'적용',add_cost:'적용',delete_order:'삭제',open_order:'열기',draft_message:'문자 열기',navigate:'이동'}[a.type]}</button>`;
+  return`<div class="jv-act ${a.applied?'done':''}"><div class="jv-act-h"><span class="jv-tag">${JV_TYPES[a.type]||esc(a.type)}</span>${btn}</div><div class="jv-act-b">${body}</div>${a.reason?`<div class="muted small">${esc(jvName(a.reason))}</div>`:''}${err?`<div class="neg small">${esc(err)}</div>`:''}</div>`;
+}
+function jvApply(i,j){
+  const a=JV.msgs[i]?.actions?.[j];if(!a||a.applied)return;
+  const err=jvCheck(a);if(err){toast(err);jvRenderLog();return}
+  const o=jvOrd(a.orderNo);
+  if(a.type==='update_order'){jvChanges(a).forEach(c=>{o[c.k]=c.to});a.applied='적용됨';save();render();toast(`${o.no} 변경했어요`)}
+  else if(a.type==='add_cost'){const cat=codeNames('costcat').includes(a.costCategory)?a.costCategory:(a.costCategory?(addCode('costcat',a.costCategory),a.costCategory):'기타');
+    DB.costs.push({id:uid(),createdAt:todayStr(),name:a.costName,category:cat,amount:a.amount,cycle:a.costType,from:a.month,to:a.costType==='once'?a.month:'',memo:'JARVIS로 등록'});a.applied='추가됨';save();render();toast('고정비를 추가했어요')}
+  else if(a.type==='delete_order'){if(!confirm(`${o.no} (${custName(o.customerId)}) 수주를 삭제할까요?\n삭제 표시만 하고 나중에 복원할 수 있어요.`))return;softDelete('orders',o.id);a.applied='삭제됨';save();render()}
+  else if(a.type==='open_order'){orderModal(o.id);return}
+  else if(a.type==='draft_message'){msgModal(o.id);return}
+  else if(a.type==='navigate'){go(a.tab);return}
+  jvRenderLog();
+}
+
+/* ---------- 음성 ---------- */
+function jvMic(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  if(JV.listening){JV.rec?.stop();return}
+  const r=JV.rec=new SR();r.lang='ko-KR';r.interimResults=true;r.continuous=false;
+  let finalText='';
+  r.onresult=e=>{let t='';for(const x of e.results)t+=x[0].transcript;finalText=t;const q=$('#jvQ');if(q)q.value=t};
+  r.onerror=e=>{toast(e.error==='not-allowed'?'마이크 사용을 허용해 주세요':'음성을 알아듣지 못했어요')};
+  r.onend=()=>{JV.listening=false;jvMicUI();if(finalText.trim())jvSend(finalText)};
+  JV.listening=true;jvMicUI();window.speechSynthesis?.cancel();
+  try{r.start()}catch{JV.listening=false;jvMicUI()}
+}
+function jvMicUI(){const b=$('#jvMic');if(b){b.classList.toggle('on',JV.listening);b.textContent=JV.listening?'듣는 중':'말하기'}}
+function jvSpeak(t){if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.slice(0,600));u.lang='ko-KR';u.rate=1.05;speechSynthesis.speak(u)}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('jv-open'))jvClose()});
+jvButton();

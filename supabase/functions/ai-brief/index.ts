@@ -3,10 +3,13 @@
 // - Gemini 키는 Supabase의 Edge Function Secrets(GEMINI_API_KEY)에만 둔다. 사이트 코드·저장소에는 절대 넣지 않는다.
 // - 모델은 GEMINI_MODEL 비밀값이 있으면 그것, 없으면 항상 최신 Flash를 가리키는 'gemini-flash-latest'.
 // - 화면에서는 집계 숫자만 보낸다(고객 이름·연락처 없음).
+// - kind: 'dash'·'ews' = AI 브리핑, 'ask' = JARVIS(자료를 보고 질문에 답하고, 지시는 제안(actions)으로만 돌려준다.
+//   실제 변경은 사이트에서 사용자가 [적용]을 눌러야 일어난다).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const ALLOWED_ORIGINS = ["https://deblanc.netlify.app"];
-const MAX_BODY = 40_000;
+const MAX_BODY = 40_000;        // 브리핑
+const MAX_BODY_ASK = 400_000;   // JARVIS(수주 목록 포함)
 
 function cors(origin: string | null) {
   const o = origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
@@ -35,6 +38,21 @@ const SYSTEM = `당신은 해외·국내 명품을 인스타그램·스레드·�
 - actions: 오늘·이번 주에 할 일 2~4개. 고객 안내, 공급처 확인, 가격·마진 점검처럼 바로 실행할 수 있게 씁니다.
 - 각 항목은 한두 문장, 존댓말(~요/~습니다)로 씁니다. 마크다운 기호는 쓰지 않습니다.`;
 
+const ASK = `당신은 해외·국내 명품을 인스타그램·스레드·블로그로 판매하는 1~2인 사업의 업무 비서 JARVIS입니다.
+JSON 자료(수주·고객·품목·고정비·월별손익)는 판매·납기 관리 프로그램의 실제 데이터입니다. 열 이름은 '_열' 키에 있습니다.
+- 사용자의 질문에 자료만 근거로 한국어 존댓말로 짧고 정확하게 답합니다(answer). 계산이 필요하면 자료의 숫자로 계산하고, 월 합계는 월별손익을 우선 씁니다.
+- 자료에 없는 것은 모른다고 말합니다. 숫자를 지어내지 않습니다. 금액은 '만 원'·'억 원'으로 읽기 쉽게 씁니다.
+- 고객은 C001 같은 번호로만 알고 있습니다. 답에서도 번호를 그대로 쓰면 화면이 이름으로 바꿔 보여줍니다.
+- 목록을 보여줄 때는 줄바꿈으로 한 줄에 하나씩, 최대 10개까지. 마크다운 기호(*, #, |)는 쓰지 않습니다.
+- 사용자가 자료를 바꾸라고 지시하면 직접 바꿨다고 말하지 말고, actions에 제안을 넣고 answer에서 "아래 카드에서 [적용]을 눌러주세요"라고 안내합니다.
+  - update_order: orderNo와 바꿀 값만(status, expectedDate, promisedDate는 YYYY-MM-DD, pay, courier, invoice, memo). status·pay·courier는 허용값 중에서만.
+  - add_cost: costName, costCategory(허용값 고정비분류 중), amount(원, 숫자), costType(monthly 또는 once), month(YYYY-MM, 매월이면 시작 월, 말 없으면 이번달).
+  - delete_order: orderNo. 삭제는 사용자가 분명히 삭제를 말했을 때만.
+  - open_order: 특정 주문을 열어 보라고 할 때. draft_message: 고객에게 안내 문자를 쓰자고 할 때(orderNo).
+  - navigate: 화면을 열어 달라고 할 때 tab(허용값 화면의 영어 키).
+  - 주문을 가리키는 말이 모호하면 actions를 비우고 어떤 주문인지 되묻습니다. 단순 질문에는 actions를 비웁니다.
+- reason에는 제안 이유를 한 문장으로 씁니다.`;
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
@@ -55,34 +73,63 @@ Deno.serve(async (req) => {
 
   // 2) 요청 읽기
   const raw = await req.text();
-  if (raw.length > MAX_BODY) return json({ error: "too_large" }, 413, origin);
-  let body: { kind?: string; data?: unknown };
+  if (raw.length > MAX_BODY_ASK) return json({ error: "too_large" }, 413, origin);
+  let body: { kind?: string; data?: unknown; question?: string; history?: { role?: string; text?: string }[] };
   try { body = JSON.parse(raw); } catch { return json({ error: "bad_json" }, 400, origin); }
-  if (!["dash", "ews"].includes(String(body.kind))) return json({ error: "bad_kind" }, 400, origin);
+  if (!["dash", "ews", "ask"].includes(String(body.kind))) return json({ error: "bad_kind" }, 400, origin);
+  const isAsk = body.kind === "ask";
+  if (!isAsk && raw.length > MAX_BODY) return json({ error: "too_large" }, 413, origin);
+  const question = String(body.question ?? "").trim().slice(0, 2000);
+  if (isAsk && !question) return json({ error: "no_question" }, 400, origin);
 
   // 3) Gemini 호출
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) return json({ error: "no_key" }, 500, origin);
   const model = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
+  const S = { type: "STRING" }, N = { type: "NUMBER" };
+  const schema = isAsk
+    ? {
+      type: "OBJECT",
+      properties: {
+        answer: S,
+        actions: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              type: { type: "STRING", enum: ["update_order", "add_cost", "delete_order", "open_order", "draft_message", "navigate"] },
+              orderNo: S, status: S, expectedDate: S, promisedDate: S, pay: S, courier: S, invoice: S, memo: S,
+              costName: S, costCategory: S, amount: N, costType: S, month: S, tab: S, reason: S,
+            },
+            required: ["type"],
+          },
+        },
+      },
+      required: ["answer", "actions"],
+    }
+    : {
+      type: "OBJECT",
+      properties: { title: S, summary: { type: "ARRAY", items: S }, actions: { type: "ARRAY", items: S } },
+      required: ["title", "summary", "actions"],
+    };
+  const contents = isAsk
+    ? [
+      { role: "user", parts: [{ text: `자료(JSON):\n${JSON.stringify(body.data)}` }] },
+      { role: "model", parts: [{ text: '{"answer":"자료를 확인했어요. 질문해 주세요.","actions":[]}' }] },
+      ...(Array.isArray(body.history) ? body.history.slice(-6) : []).map((h) => ({
+        role: h.role === "user" ? "user" : "model",
+        parts: [{ text: h.role === "user" ? String(h.text ?? "").slice(0, 1500) : JSON.stringify({ answer: String(h.text ?? "").slice(0, 1500), actions: [] }) }],
+      })),
+      { role: "user", parts: [{ text: question }] },
+    ]
+    : [{ role: "user", parts: [{ text: `화면: ${body.kind === "ews" ? "납기 EWS(조기경보)" : "대시보드"}\n자료(JSON):\n${JSON.stringify(body.data)}` }] }];
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
-      contents: [{ role: "user", parts: [{ text: `화면: ${body.kind === "ews" ? "납기 EWS(조기경보)" : "대시보드"}\n자료(JSON):\n${JSON.stringify(body.data)}` }] }],
-      generationConfig: {
-        temperature: 0.4,
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "OBJECT",
-          properties: {
-            title: { type: "STRING" },
-            summary: { type: "ARRAY", items: { type: "STRING" } },
-            actions: { type: "ARRAY", items: { type: "STRING" } },
-          },
-          required: ["title", "summary", "actions"],
-        },
-      },
+      systemInstruction: { parts: [{ text: isAsk ? ASK : SYSTEM }] },
+      contents,
+      generationConfig: { temperature: isAsk ? 0.2 : 0.4, responseMimeType: "application/json", responseSchema: schema },
     }),
   });
   const g = await r.json().catch(() => ({}));
