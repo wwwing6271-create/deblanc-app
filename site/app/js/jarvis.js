@@ -50,7 +50,7 @@ function dsLinesAll(){const out=[];DB.orders.forEach(o=>{if(isCancel(o))return;o
 /* ---------- 창 ---------- */
 function jvButton(){
   if($('#jvFab'))return;
-  const b=document.createElement('button');b.id='jvFab';b.className='jv-fab';b.innerHTML='<span class="jv-dot"></span>JARVIS';b.title='AI 비서에게 묻거나 지시하기';b.onclick=jvOpen;document.body.appendChild(b);
+  const b=document.createElement('button');b.id='jvFab';b.className='jv-fab';b.innerHTML='<span class="jv-dot"></span>JARVIS';b.title='AI 비서에게 묻거나 지시하기';b.onclick=jvOpen;const f=document.querySelector('.side-foot');f?f.parentNode.insertBefore(b,f):document.body.appendChild(b);
 }
 function jvOpen(){
   let p=$('#jvPanel');
