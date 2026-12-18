@@ -3,7 +3,7 @@ function renderSettings(){
   const s=DB.settings;
   $('#main').innerHTML=`<h2>설정 · 백업</h2>
   <div class="card"><h3>계정 · 보안</h3>
-   <p class="small muted" style="margin-top:0">데이터는 클라우드(Supabase)에 저장되고, 관리자 계정으로 로그인하고 2단계 인증(인증 앱 6자리 코드)을 통과해야만 열 수 있어요. ${CLOUD_IDLE_MIN}분 동안 아무 조작이 없으면 자동으로 로그아웃되고, 브라우저를 닫아도 로그아웃돼요.</p>
+   <p class="small muted" style="margin-top:0">데이터는 클라우드(Supabase)에 저장되고, 관리자 계정으로 로그인하고 2단계 인증(인증 앱 6자리 코드)을 통과해야만 열 수 있어요. 로그인은 이 기기에서 ${CLOUD_KEEP_HOURS}시간(하루) 동안 유지되고, 그 뒤에는 다시 로그인해야 해요. 다른 사람과 같이 쓰는 PC에서는 다 쓰고 꼭 로그아웃해 주세요.</p>
    <div class="row"><span class="badge b-good">${esc(CLOUD.email||'')} · 2단계 인증 사용 중</span><div class="grow"></div>
    <button onclick="pwModal()">비밀번호 변경</button><button onclick="logout()">로그아웃</button></div></div>
   <div class="card"><h3>백업 / 복원</h3>

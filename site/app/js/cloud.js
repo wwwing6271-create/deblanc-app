@@ -1,12 +1,15 @@
 /* ================= 클라우드 로그인 · 저장 =================
    - 로그인: 이메일 + 비밀번호 → 2단계 인증(인증 앱 6자리 코드)
    - 서버(Supabase)의 행 수준 보안(RLS)이 "관리자 + 2단계 인증 완료" 상태에서만 데이터를 열어준다.
-   - 세션은 탭(sessionStorage)에만 보관: 브라우저를 닫으면 로그아웃.
-   - 일정 시간 조작이 없으면 자동 로그아웃.
+   - 로그인은 이 브라우저(localStorage)에 보관: 브라우저를 닫았다 열어도 유지.
+   - 로그인한 때부터 CLOUD_KEEP_HOURS가 지나면 자동 로그아웃(다시 비밀번호 + 6자리 코드).
 */
-const CLOUD_IDLE_MIN=30;
+const CLOUD_KEEP_HOURS=24;
+const LOGIN_AT_KEY='dbl_login_at';
+const loginAt=()=>Number(localStorage.getItem(LOGIN_AT_KEY)||0);
+const loginExpired=()=>!loginAt()||Date.now()-loginAt()>CLOUD_KEEP_HOURS*3600000;
 const CONFIGURED=typeof CONFIG==='object'&&/^https:\/\/.+/.test(CONFIG.SUPABASE_URL||'')&&(CONFIG.SUPABASE_KEY||'').length>20;
-const SB=CONFIGURED?supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}):null;
+const SB=CONFIGURED?supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY,{auth:{storage:window.localStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}):null;
 let CLOUD={uid:null,email:'',version:0,exists:false,timer:null,saving:false,pending:false,lastSaved:null,error:null};
 
 /* ---------- 화면 전환 ---------- */
@@ -19,6 +22,7 @@ async function boot(){
   if(location.protocol==='file:')return startPreview();
   if(!CONFIGURED){authView(`<p class="auth-note">아직 클라우드 연결 설정이 안 되어 있어요.<br><b>app/js/config.js</b>에 Supabase 주소와 키를 넣어주세요.</p>`);return}
   const{data:{session}}=await SB.auth.getSession();
+  if(session&&loginExpired()){await SB.auth.signOut().catch(()=>{});localStorage.removeItem(LOGIN_AT_KEY);showLogin();return}
   if(session)await afterPassword();else showLogin();
 }
 
@@ -44,6 +48,7 @@ async function doLogin(e){
     authMsg('이메일 또는 비밀번호가 맞지 않아요.');$('#lPw').value='';return;
   }
   FAILS={n:0,until:0};sessionStorage.removeItem('dbl_fails');
+  localStorage.setItem(LOGIN_AT_KEY,String(Date.now()));
   await afterPassword();
 }
 
@@ -102,6 +107,7 @@ async function enterApp(){
   const ok=await fetchData();
   if(!ok){authView(`<p class="auth-note neg">데이터를 열 권한이 없어요.<br><span class="muted">관리자 계정으로 등록되어 있는지 확인해주세요.</span></p><p class="auth-foot"><a href="#" onclick="logout();return false">로그아웃</a></p>`);return}
   document.body.classList.remove('locked');$('#auth').innerHTML='';
+  if(!loginAt())localStorage.setItem(LOGIN_AT_KEY,String(Date.now()));
   renderNav();renderBackupNote();renderCloudNote();render();startIdle();
 }
 async function fetchData(){
@@ -157,13 +163,14 @@ window.addEventListener('focus',async()=>{
 /* ---------- 로그아웃 · 자동 로그아웃 ---------- */
 async function logout(){
   if(CLOUD.pending||CLOUD.saving){clearTimeout(CLOUD.timer);await pushData()}
-  await SB.auth.signOut();sessionStorage.clear();DB=blankDB();CLOUD.uid=null;location.hash='';location.reload();
+  await SB.auth.signOut();sessionStorage.clear();localStorage.removeItem(LOGIN_AT_KEY);DB=blankDB();CLOUD.uid=null;location.hash='';location.reload();
 }
 function sessionExpired(){alert('로그인이 만료되었어요. 다시 로그인해주세요.');logout()}
 let IDLE_T=null;
 function startIdle(){
-  const reset=()=>{clearTimeout(IDLE_T);IDLE_T=setTimeout(()=>{toast('오래 사용하지 않아 로그아웃했어요');setTimeout(logout,800)},CLOUD_IDLE_MIN*60000)};
-  ['mousemove','keydown','click','touchstart','scroll'].forEach(ev=>window.addEventListener(ev,reset,{passive:true}));reset();
+  // 로그인한 지 CLOUD_KEEP_HOURS가 지나면 로그아웃. 절전·탭 숨김 뒤에도 맞게 1분마다 확인.
+  const check=()=>{if(CLOUD.uid&&loginExpired()){clearInterval(IDLE_T);toast('로그인한 지 하루가 지나 다시 로그인이 필요해요');setTimeout(logout,1200)}};
+  clearInterval(IDLE_T);IDLE_T=setInterval(check,60000);document.addEventListener('visibilitychange',check);check();
 }
 
 /* ---------- 비밀번호 변경 ---------- */
