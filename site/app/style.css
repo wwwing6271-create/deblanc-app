@@ -400,3 +400,26 @@ body.ai-open .ai-panel{transform:none}body.ai-open .ai-bg{display:block}
 .sk{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--line-2),#faf8f4,var(--line-2));background-size:200% 100%;animation:sk 1.2s infinite;margin:10px 0}
 .sk.short{width:60%}
 @keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+/* ===== 고정비 · 손익 ===== */
+.mc-g{width:30%;max-width:16px;background:var(--s1)}
+.mc-f{width:30%;max-width:16px;background:var(--gold)}
+.mc-val.neg{color:var(--critical);font-weight:600}
+.v.neg{color:var(--critical)}
+.notice{border-left:2px solid var(--gold);padding:16px 20px;margin-bottom:22px;font-size:13px}
+.pl{display:flex;flex-direction:column;font-size:13px}
+.pl-h,.pl-r{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;gap:12px;align-items:center;padding:8px 6px}
+.pl-h{font-size:11px;color:var(--text3);padding-top:0}.pl-h span{text-align:right}
+.pl-r{border-bottom:1px solid var(--line-2);cursor:pointer;border-radius:var(--radius);outline:none}
+.pl-r:hover,.pl-r:focus-visible{background:rgba(168,138,92,.07)}
+.pl-r b{font-weight:500;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pl-r .p{text-align:right;font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}
+.pl-r.sub .nm{padding-left:14px;color:var(--text2)}
+.pl-r.tot{font-weight:600;border-top:1px solid var(--text);border-bottom-color:var(--line)}.pl-r.tot b{font-weight:600}
+.pl-r.final{background:var(--gold-soft)}.pl-r.final b{font-family:var(--serif);font-size:17px;font-variant-numeric:lining-nums tabular-nums}
+.be{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.be div{background:var(--surface-2);border:1px solid var(--line-2);border-radius:var(--radius);padding:12px 14px}
+.be span{display:block;font-size:11px;color:var(--text2)}
+.be b{font-family:var(--serif);font-size:20px;font-weight:500;font-variant-numeric:lining-nums tabular-nums}
+.be em{display:block;font-style:normal;font-size:11px;color:var(--text3);margin-top:2px}.be em.neg{color:var(--critical)}.be em.pos{color:var(--good)}
+.be .hl{border-color:var(--gold);background:var(--gold-soft)}

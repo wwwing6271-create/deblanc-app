@@ -7,6 +7,7 @@ const CODE_GROUPS=[
   {k:'status',label:'진행상황',desc:'수주의 진행 단계예요. 순서대로 표시되고, 유형에 따라 납기 경보·배송조회·집계가 동작해요.'},
   {k:'pay',label:'결제 상태',desc:'수주 입력의 결제 항목에 나오는 값이에요.'},
   {k:'ship',label:'배송 구분',desc:'수주가 국내배송인지 해외배송인지 고르는 값이에요. 수주 조회에서도 이 값으로 찾을 수 있어요.'},
+  {k:'costcat',label:'고정비 분류',desc:'고정비 화면에서 비용을 나누는 분류예요. 대시보드 손익에서 이 분류로 묶어 보여줘요.'},
   {k:'channel',label:'판매 채널',desc:'수주와 고객의 판매 채널이에요.'},
   {k:'category',label:'품목 분류',desc:'품목의 분류예요. 품목 화면 검색조건에도 쓰여요.'},
   {k:'supplier',label:'공급처',desc:'물건을 가져오는 분(바이어·수입처)이에요. 수주나 품목에 새 공급처를 입력하면 자동으로 추가돼요.'},
@@ -22,6 +23,7 @@ function codeUsage(k,name){
     case'status':return DB.orders.filter(o=>o.status===name).length;
     case'pay':return DB.orders.filter(o=>o.pay===name).length;
     case'ship':return DB.orders.filter(o=>o.ship===name).length;
+    case'costcat':return DB.costs.filter(c=>c.category===name).length;
     case'channel':return DB.orders.filter(o=>o.channel===name).length+DB.customers.filter(c=>c.channel===name).length;
     case'category':return DB.items.filter(i=>i.category===name).length;
     case'supplier':return DB.items.filter(i=>i.supplier===name).length+DB.orders.reduce((n,o)=>n+o.lines.filter(l=>l.supplier===name).length,0);
@@ -37,6 +39,7 @@ function renameCode(k,from,to){
     case'status':set(ALL('orders'),'status');ALL('orders').forEach(o=>(o.history||[]).forEach(h=>{if(h.status===from)h.status=to}));break;
     case'pay':set(ALL('orders'),'pay');break;
     case'ship':set(ALL('orders'),'ship');break;
+    case'costcat':set(ALL('costs'),'category');break;
     case'channel':set(ALL('orders'),'channel');set(ALL('customers'),'channel');break;
     case'category':set(ALL('items'),'category');break;
     case'supplier':set(ALL('items'),'supplier');ALL('orders').forEach(o=>set(o.lines,'supplier'));break;

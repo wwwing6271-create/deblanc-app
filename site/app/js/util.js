@@ -44,7 +44,7 @@ const lastContact=o=>(o.history||[]).slice(-1)[0];
 
 /* 삭제는 완전삭제가 아니라 삭제 표시(deleted:'Y')를 붙여 DB.trash로 옮긴다. 검색에서 '삭제 여부'로 다시 볼 수 있고 복원할 수 있다. */
 const nowStamp=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,19);
-const KIND_NAME={orders:'수주',customers:'고객',items:'품목'};
+const KIND_NAME={orders:'수주',customers:'고객',items:'품목',costs:'고정비'};
 const inTrash=(kind,id)=>DB.trash[kind].find(x=>x.id===id);
 function softDelete(kind,id){const a=DB[kind];const i=a.findIndex(x=>x.id===id);if(i<0)return null;const[x]=a.splice(i,1);x.deleted='Y';x.deletedAt=nowStamp();x.deletedBy=(typeof CLOUD==='object'&&CLOUD.email)||'';DB.trash[kind].push(x);return x}
 function restoreItem(kind,id){const t=DB.trash[kind];const i=t.findIndex(x=>x.id===id);if(i<0)return null;const[x]=t.splice(i,1);delete x.deleted;delete x.deletedAt;delete x.deletedBy;DB[kind].push(x);
@@ -56,6 +56,7 @@ function trashModal(kind,id){
   const x=inTrash(kind,id);if(!x)return;
   const rows=kind==='orders'?[['주문번호',esc(x.no)],['주문일',fmtDate(x.date)],['고객',esc(custName(x.customerId))],['품목',esc(oItems(x))],['판매액',won(oSales(x))],['진행상황',esc(x.status)]]
     :kind==='customers'?[['이름',esc(x.name)],['연락처',esc(x.phone)],['채널',esc(x.channel)],['SNS',esc(x.handle)],['메모',esc(x.memo)]]
+    :kind==='costs'?[['이름',esc(x.name)],['분류',esc(x.category)],['금액',won(x.amount)],['주기',x.cycle==='once'?'한 번':'매월'],['기간',`${esc(x.from)} ~ ${esc(x.to||'계속')}`]]
     :[['브랜드',esc(x.brand)],['품목명',esc(x.name)],['분류',esc(x.category)],['공급처',esc(x.supplier)],['기본 판매가',won(x.price)]];
   openModal(`<h2>삭제된 ${KIND_NAME[kind]} <button onclick="closeModal()">닫기</button></h2>
   ${detailGrid([...rows,['삭제 여부','<span class="badge b-crit">Y</span>'],['삭제한 때',esc((x.deletedAt||'').replace('T',' ').slice(0,16))],['삭제한 사람',esc(x.deletedBy||'-')]])}

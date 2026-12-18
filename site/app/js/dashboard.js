@@ -9,7 +9,7 @@ const ymLabel=m=>+m.slice(5,7)+'월';
 const ymFull=m=>m.slice(0,4)+'년 '+(+m.slice(5,7))+'월';
 const DS_DEFAULT=()=>({view:DS?.view||'sales',from:ymAdd(ym(new Date()),-11),to:ym(new Date()),channel:'',ship:'',supplier:'',brand:'',metric:'sales'});
 var DS=null;DS=DS_DEFAULT();
-const DS_VIEWS=[['sales','매출 현황'],['items','품목 · 브랜드'],['customers','고객 · 채널'],['delivery','납기 · 진행']];
+const DS_VIEWS=[['sales','매출 현황'],['pnl','손익'],['items','품목 · 브랜드'],['customers','고객 · 채널'],['delivery','납기 · 진행']];
 const METRICS={sales:{label:'판매액',fmt:n=>wonShort(n),full:won},profit:{label:'이익',fmt:n=>wonShort(n),full:won},count:{label:'주문 건수',fmt:n=>n.toLocaleString('ko-KR')+'건',full:n=>n.toLocaleString('ko-KR')+'건'}};
 const PALETTE=['var(--s1)','var(--gold)','#b3aca2','#6e675f','#d9cfbf','#8f7a57'];
 
@@ -186,7 +186,7 @@ function renderDash(){
   const A=agg(cur),P=agg(prevL);
   const tabs=`<div class="seg">${DS_VIEWS.map(([k,l])=>`<button class="${DS.view===k?'on':''}" onclick="dashView('${k}')">${l}</button>`).join('')}</div>`;
   let body='';
-  if(!DB.orders.length){
+  if(!DB.orders.length&&!(DS.view==='pnl'&&DB.costs.length)){
     body=`<div class="card"><div class="empty">아직 수주가 없습니다. <a href="#" onclick="go('orders');return false">수주 입력하기</a> · <a href="#" onclick="go('settings');return false">예시 데이터 넣어보기</a></div></div>`;
   }else if(DS.view==='sales'){
     const byM=Object.fromEntries(months.map(m=>{const ls=cur.filter(x=>x.month===m);return[m,{lines:ls,...agg(ls)}]}));
@@ -203,6 +203,8 @@ function renderDash(){
       ${card('배송 구분',shareBar(groupBy(cur,'ship'),metric,'배송 구분'))}
       ${card('결제 상태',shareBar(groupBy(cur,'pay'),metric,'결제 상태'))}
     </div>`;
+  }else if(DS.view==='pnl'){
+    body=pnlView(months,cur,prevL);
   }else if(DS.view==='items'){
     const items=groupBy(cur,'item');
     GRIDS.dashItems=GRIDS.dashItems||{sort:metric,dir:-1,sel:null};

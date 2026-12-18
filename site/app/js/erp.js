@@ -14,6 +14,7 @@ function searchPanel(id,fields,state){
   const f=x=>{
     const v=state[x.k]??'';
     if(x.type==='select')return`<label class="f">${x.label}<select name="${x.k}">${x.options.map(o=>{const[val,lab]=Array.isArray(o)?o:[o,o];return`<option value="${esc(val)}" ${String(v)===String(val)?'selected':''}>${esc(lab)}</option>`}).join('')}</select></label>`;
+    if(x.type==='month')return`<label class="f">${x.label}<input type="month" name="${x.k}" value="${esc(v)}"></label>`;
     if(x.type==='daterange')return`<label class="f wide2">${x.label}<span class="range"><input type="date" name="${x.k}From" value="${esc(state[x.k+'From']||'')}"><i>~</i><input type="date" name="${x.k}To" value="${esc(state[x.k+'To']||'')}"></span></label>`;
     return`<label class="f">${x.label}<input name="${x.k}" value="${esc(v)}" placeholder="${esc(x.ph||'')}" autocomplete="off"></label>`;
   };
@@ -51,7 +52,7 @@ function gridCSV(id){
   const cols=g.cols.filter(c=>c.csv!==false);
   const cell=(c,r)=>{const v=c.csvVal?c.csvVal(r):c.val?c.val(r):r[c.k];return'"'+String(v??'').replace(/"/g,'""')+'"'};
   const text='\ufeff'+[cols.map(c=>'"'+c.label+'"').join(','),...g.rows.map(r=>cols.map(c=>cell(c,r)).join(','))].join('\r\n');
-  download(`deblanc_${({orders:'수주',customers:'고객',items:'품목',drill:'대시보드_상세',dashItems:'품목별_집계'})[id]||id}_${todayStr()}.csv`,text,'text/csv');
+  download(`deblanc_${({orders:'수주',customers:'고객',items:'품목',drill:'대시보드_상세',dashItems:'품목별_집계',costs:'고정비',pnlCosts:'고정비_상세'})[id]||id}_${todayStr()}.csv`,text,'text/csv');
 }
 function screen(title,sub,panel,body){
   $('#main').innerHTML=`<div class="toolbar"><h2>${title}</h2><span class="muted small">${sub||''}</span></div>${panel}<div class="card grid-card">${body}</div>`;

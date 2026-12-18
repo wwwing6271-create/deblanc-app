@@ -1,5 +1,5 @@
 /* ================= 네비게이션 ================= */
-const TABS=[['dash','대시보드'],['ews','납기 EWS'],['orders','수주'],['customers','고객'],['items','품목'],['ship','배송조회'],['codes','공통코드'],['settings','설정·백업']];
+const TABS=[['dash','대시보드'],['ews','납기 EWS'],['orders','수주'],['customers','고객'],['items','품목'],['costs','고정비'],['ship','배송조회'],['codes','공통코드'],['settings','설정·백업']];
 let TAB=location.hash.slice(1)||'dash';
 function renderNav(){
   const risk=DB.orders.filter(o=>['late','soon'].includes(ews(o).level)).length;
@@ -16,7 +16,7 @@ function renderBackupNote(){
 }
 function render(){
   refreshDatalists();
-  ({dash:renderDash,ews:renderEWS,orders:renderOrders,customers:renderCustomers,items:renderItems,ship:renderShip,codes:renderCodes,settings:renderSettings}[TAB]||renderDash)();
+  ({dash:renderDash,ews:renderEWS,orders:renderOrders,customers:renderCustomers,items:renderItems,costs:renderCosts,ship:renderShip,codes:renderCodes,settings:renderSettings}[TAB]||renderDash)();
 }
 function refreshDatalists(){
   $('#dlItems').innerHTML=DB.items.map(i=>`<option value="${esc(i.name)}">${esc(i.brand||'')}</option>`).join('');

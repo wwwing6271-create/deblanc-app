@@ -4,11 +4,11 @@
    - 사람 이름·연락처는 모두 지어낸 값이다.
 */
 const SAMPLE_SUPPLIERS=['파리 바이어 A','밀라노 바이어 B','국내 수입처 C','도쿄 바이어 D'];
-function sampleCount(){const f=k=>[...DB[k],...DB.trash[k]].filter(x=>x.sample).length;const c=f('customers'),i=f('items'),o=f('orders');return{c,i,o,total:c+i+o}}
+function sampleCount(){const f=k=>[...DB[k],...DB.trash[k]].filter(x=>x.sample).length;const c=f('customers'),i=f('items'),o=f('orders'),k=f('costs');return{c,i,o,k,total:c+i+o+k}}
 function clearSample(silent){
   const n=sampleCount();if(!n.total){if(!silent)toast('지울 예시 데이터가 없어요');return}
-  if(!silent&&!PREVIEW&&!confirm(`예시 데이터만 지울까요?\n고객 ${n.c}명 · 품목 ${n.i}개 · 수주 ${n.o}건\n직접 입력한 자료는 그대로 남아요.`))return;
-  ['orders','customers','items'].forEach(k=>{DB[k]=DB[k].filter(x=>!x.sample);DB.trash[k]=DB.trash[k].filter(x=>!x.sample)});
+  if(!silent&&!PREVIEW&&!confirm(`예시 데이터만 지울까요?\n고객 ${n.c}명 · 품목 ${n.i}개 · 수주 ${n.o}건 · 고정비 ${n.k}개\n직접 입력한 자료는 그대로 남아요.`))return;
+  ['orders','customers','items','costs'].forEach(k=>{DB[k]=DB[k].filter(x=>!x.sample);DB.trash[k]=DB.trash[k].filter(x=>!x.sample)});
   DB.settings.codes.supplier=DB.settings.codes.supplier.filter(s=>!SAMPLE_SUPPLIERS.includes(s.name)||codeUsage('supplier',s.name)>0);
   if(!silent){save();toast('예시 데이터를 지웠어요');render()}
 }
@@ -84,6 +84,12 @@ function loadSample(){
   }
   orders.sort((a,b)=>a.date.localeCompare(b.date));
   C.forEach(c=>delete c.w);I.forEach(i=>delete i.w);
+  // 고정비(예시)
+  const m0=ymAdd(ym(today),-23);const cat=n=>codeNames('costcat',true).includes(n)?n:(codeNames('costcat')[0]||n);
+  const K=[['인스타그램 광고','광고비',1500000,'monthly',m0,''],['스레드·블로그 광고','광고비',400000,'monthly',ymAdd(m0,8),''],['작업실 임대료','임대료',800000,'monthly',m0,''],
+    ['포장 박스·더스트백','포장·소모품',320000,'monthly',m0,''],['택배 계약비','배송·물류',450000,'monthly',m0,''],['디자인·편집 프로그램','구독·소프트웨어',89000,'monthly',m0,''],
+    ['카드·결제 수수료','수수료',600000,'monthly',m0,''],['촬영 조명 장비','기타',1200000,'once',ymAdd(m0,3),ymAdd(m0,3)],['연말 프로모션 광고','광고비',2500000,'once',ymAdd(ym(today),-12),ymAdd(ym(today),-12)],['연말 프로모션 광고','광고비',3000000,'once',ym(today),ym(today)]];
+  K.forEach(([name,c,amount,cycle,from,to],i)=>DB.costs.push({id:uid()+'k'+i,name,category:cat(c),amount,cycle,from,to,memo:'',sample:true}));
   DB.customers.push(...C);DB.items.push(...I);
   orders.forEach(o=>{o.no=nextOrderNo(o.date);DB.orders.push(o)});
   applyCodes();save();toast(`예시 데이터를 넣었어요 · 수주 ${orders.length}건`);go('dash');
