@@ -456,3 +456,7 @@ body.jv-open .jv-panel{transform:none}
 @media (max-width:900px){.jv-fab{margin:10px 20px 4px;padding:10px 16px}}
 @media (max-width:700px){.jv-top,.jv-log,.jv-in{padding-left:16px;padding-right:16px}}
 @media (max-width:700px){.jv-top{flex-wrap:wrap;padding-top:14px}.jv-top .ai-btns{width:100%;justify-content:flex-end;order:-1}.jv-top h3{font-size:18px;margin-top:4px}}
+.jv-in{flex-wrap:wrap;padding-bottom:64px}
+.jv-keys{width:100%;font-size:11px;color:var(--text3)}
+.ai-body{padding-bottom:80px}
+@media (max-width:900px){.jv-in{padding-bottom:16px}.jv-keys{display:none}}

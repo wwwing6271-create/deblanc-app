@@ -63,6 +63,7 @@ function jvOpen(){
       ${canMic?`<button type="button" class="jv-mic ${JV.listening?'on':''}" id="jvMic" onclick="jvMic()" title="말로 하기">${JV.listening?'듣는 중':'말하기'}</button>`:''}
       <textarea id="jvQ" rows="1" placeholder="무엇이든 물어보세요" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();jvSend()}"></textarea>
       <button class="primary" type="submit" id="jvSendBtn">보내기</button>
+      <div class="jv-keys">Enter 보내기 · Shift+Enter 줄바꿈</div>
     </form>`;
   document.body.classList.add('jv-open');
   jvRenderLog();setTimeout(()=>$('#jvQ')?.focus(),50);
