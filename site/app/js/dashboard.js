@@ -257,7 +257,7 @@ function renderDash(){
     </div>
     ${card('다가오는 납기 (가까운 순 10건)',due.length?`<div class="due-list">${due.map(({o,due,e})=>`<div class="due" ${dk('',()=>orderModal(o.id))}><span class="d">${krDate(due)}</span><span class="c"><b>${esc(custName(o.customerId))}</b> <span class="muted small">${esc(o.no)}</span></span><span class="i">${esc(oItems(o))}</span><span class="st">${esc(o.status)}</span>${ewsBadge(o)}</div>`).join('')}</div>`:'<div class="empty sm">날짜가 정해진 진행 중 주문이 없어요</div>')}`;
   }
-  $('#main').innerHTML=`<div id="dashRoot"><div class="toolbar"><h2>대시보드</h2><span class="muted small">${esc(sub)}</span><div class="grow"></div>${tabs}</div>${dashSearch()}${body}</div>`;
+  $('#main').innerHTML=`<div id="dashRoot"><div class="toolbar"><h2>대시보드</h2><span class="muted small">${esc(sub)}</span><div class="grow"></div>${tabs}<button class="ai-btn" onclick="aiBrief('dash')">AI 브리핑</button></div>${dashSearch()}${body}</div>`;
   bindDash();
   if(DS.view==='items')bindGrid('dashItems');
 }

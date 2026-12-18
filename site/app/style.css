@@ -373,3 +373,30 @@ body.preview .side{top:34px}
 .hs-wrap{width:100%}
 @media (max-width:1300px){.ews-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:700px){.ews-cards{grid-template-columns:1fr 1fr}.ews-v{font-size:26px}}
+/* ================= AI 브리핑 ================= */
+.ai-btn{border-color:var(--gold);color:var(--text);background:var(--surface);font-weight:500;letter-spacing:.02em}
+.ai-btn::before{content:"✦";color:var(--gold);font-size:12px}
+.ai-btn:hover{background:var(--gold-soft);border-color:var(--gold)}
+.ai-bg{position:fixed;inset:0;background:rgba(31,29,26,.18);z-index:60;display:none}
+.ai-panel{position:fixed;top:0;right:0;bottom:0;width:min(480px,100%);background:var(--surface);border-left:1px solid var(--line);box-shadow:-16px 0 40px rgba(31,29,26,.12);z-index:61;transform:translateX(105%);transition:transform .25s ease;display:flex;flex-direction:column}
+body.ai-open .ai-panel{transform:none}body.ai-open .ai-bg{display:block}
+.ai-top{display:flex;justify-content:space-between;gap:12px;padding:26px 28px 18px;border-bottom:1px solid var(--line-2)}
+.ai-top h3{font-family:var(--serif-kr);font-weight:500;font-size:22px;margin:8px 0 2px}
+.ai-chip{display:inline-block;font-size:11px;letter-spacing:.06em;padding:3px 10px;border-radius:20px;background:var(--gold-soft);color:var(--gold);font-weight:600}
+.ai-chip::before{content:"✦ "}
+.ai-btns{display:flex;gap:6px;align-items:flex-start}
+.ai-body{padding:22px 28px 40px;overflow-y:auto;flex:1}
+.ai-card{border:1px solid var(--gold);border-radius:var(--radius);padding:20px 22px;background:linear-gradient(180deg,#fdfbf7,#fff)}
+.ai-card.err{border-color:var(--critical)}.ai-card.err .ai-title{color:var(--critical);font-size:14px}
+.ai-title{font-weight:600;font-size:16px;line-height:1.5;margin-bottom:12px}
+.ai-card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:13.5px;line-height:1.65}
+.ai-sub{font-size:12px;font-weight:600;color:var(--gold);margin:16px 0 8px;padding-top:14px;border-top:1px dashed var(--line)}
+.ai-foot{font-size:11px;color:var(--text3);margin-top:16px;line-height:1.6}
+.ai-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.ai-stats div{background:var(--surface-2);border:1px solid var(--line-2);border-radius:var(--radius);padding:12px 14px}
+.ai-stats span{display:block;font-size:11px;color:var(--text2)}
+.ai-stats b{font-family:var(--serif);font-size:22px;font-weight:500}
+.ai-stats em{display:block;font-style:normal;font-size:11px;color:var(--text2)}
+.sk{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--line-2),#faf8f4,var(--line-2));background-size:200% 100%;animation:sk 1.2s infinite;margin:10px 0}
+.sk.short{width:60%}
+@keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}

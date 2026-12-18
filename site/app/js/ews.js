@@ -35,7 +35,7 @@ function renderEWS(){
   const bySup=Object.entries(supMap).map(([name,os])=>({name,os})).sort((a,b)=>{const r=x=>x.os.filter(o=>['late','soon'].includes(ews(o).level)).length;return r(b)-r(a)||b.os.length-a.os.length});
   const legend=`<div class="legend in">${lvls.map(lv=>`<span><i style="background:${EWS_COL[lv]}"></i>${EWS_NAME[lv]}</span>`).join('')}</div>`;
   $('#main').innerHTML=`<div id="ewsRoot">
-  <div class="toolbar"><h2>납기 EWS (조기경보)</h2><span class="muted small">진행 중인 주문 ${open.length}건 · ${amt(open)}</span></div>
+  <div class="toolbar"><h2>납기 EWS (조기경보)</h2><span class="muted small">진행 중인 주문 ${open.length}건 · ${amt(open)}</span><div class="grow"></div><button class="ai-btn" onclick="aiBrief('ews')">AI 브리핑</button></div>
   <div class="ews-cards">
     ${box('late','납기 지연',groups.late,'crit','예상 납기가 이미 지났어요')}
     ${box('soon','납기 임박',groups.soon,'warn',`${wd}일 안에 납기가 와요`)}
