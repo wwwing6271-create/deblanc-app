@@ -4,6 +4,7 @@
    - 보내는 자료는 집계 숫자뿐: 고객 이름·연락처·주소·SNS 아이디는 보내지 않는다(고객은 '고객1'처럼 번호로).
 */
 let AI_CACHE={};
+const AI_FN='rapid-task'; // Supabase에 올린 Edge Function 이름(slug)
 const aiR=v=>Math.round(v||0);
 function aiAgg(a){return{판매액:aiR(a.sales),원가:aiR(a.cost),이익:aiR(a.profit),마진율:a.sales?+(a.profit/a.sales*100).toFixed(1):0,주문건수:a.count,구매고객수:a.cust}}
 function aiTop(groups,n=8,anon){return[...groups].sort((a,b)=>b.sales-a.sales).slice(0,n).map((g,i)=>({이름:anon?`고객${i+1}`:g.name,판매액:aiR(g.sales),이익:aiR(g.profit),주문:g.count}))}
@@ -83,16 +84,16 @@ async function aiBrief(kind,force){
   try{
     const{data:{session}}=await SB.auth.getSession();
     if(!session){sessionExpired();return}
-    const res=await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/ai-brief`,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token},body:JSON.stringify({kind,data:d})});
+    const res=await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/${AI_FN}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token},body:JSON.stringify({kind,data:d})});
     const r=await res.json().catch(()=>({}));
     if(!res.ok)throw Object.assign(new Error(r.error||r.msg||r.message||String(res.status)),{status:res.status,detail:r.message||''});
     AI_CACHE[key]=r;
     if($('#aiBody')===body)body.innerHTML=aiResultHtml(r)+stats;
   }catch(e){
-    const m=e.status===404?'AI 브리핑 설정이 아직 안 되어 있어요. (Supabase에 ai-brief 기능을 올려야 해요)':
+    const m=e.status===404?'AI 브리핑 설정이 아직 안 되어 있어요. (Supabase에 rapid-task 기능이 있는지 확인해 주세요)':
       e.message==='no_key'?'Gemini 키가 아직 등록되지 않았어요. (Supabase의 Edge Function Secrets에 GEMINI_API_KEY)':
       e.message==='gemini'?`Gemini 호출이 실패했어요. ${esc(e.detail||'')}`:
-      e.status===401?'로그인 확인에 실패했어요. 다시 로그인하거나, ai-brief 기능의 JWT 확인 설정을 꺼 주세요.':
+      e.status===401?'로그인 확인에 실패했어요. 다시 로그인하거나, rapid-task 기능의 Verify JWT 설정을 꺼 주세요.':
       e.status===403?'관리자 2단계 인증 상태에서만 쓸 수 있어요.':`분석을 가져오지 못했어요. (${esc(e.message)})`;
     body.innerHTML=`<div class="ai-card err"><div class="ai-title">${m}</div><button class="sm" onclick="aiBrief('${kind}',true)">다시 시도</button></div>${stats}`;
   }
