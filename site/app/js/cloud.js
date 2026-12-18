@@ -15,6 +15,8 @@ function authMsg(t){const el=$('#authMsg');if(el){el.textContent=t||'';}}
 function busy(b){document.querySelectorAll('#auth button').forEach(x=>x.disabled=b)}
 
 async function boot(){
+  // 미리보기: PC에서 파일로 열면(file://) 로그인 없이 예시 데이터로 화면만 확인. 실제 데이터에는 아무것도 저장되지 않음.
+  if(location.protocol==='file:')return startPreview();
   if(!CONFIGURED){authView(`<p class="auth-note">아직 클라우드 연결 설정이 안 되어 있어요.<br><b>app/js/config.js</b>에 Supabase 주소와 키를 넣어주세요.</p>`);return}
   const{data:{session}}=await SB.auth.getSession();
   if(session)await afterPassword();else showLogin();
@@ -114,7 +116,7 @@ async function fetchData(){
 }
 
 /* ---------- 저장 ---------- */
-function cloudSave(){if(!CLOUD.uid)return;CLOUD.pending=true;renderCloudNote();clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(pushData,700)}
+function cloudSave(){if(PREVIEW)return;if(!CLOUD.uid)return;CLOUD.pending=true;renderCloudNote();clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(pushData,700)}
 async function pushData(){
   if(CLOUD.saving){CLOUD.timer=setTimeout(pushData,500);return}
   CLOUD.saving=true;CLOUD.pending=false;CLOUD.error=null;renderCloudNote();
@@ -180,4 +182,16 @@ async function changePw(){
   const{error}=await SB.auth.updateUser({password:a});
   if(error){alert('변경하지 못했어요: '+error.message);return}
   closeModal();toast('비밀번호를 바꿨어요');
+}
+
+/* ---------- 미리보기 모드 ---------- */
+let PREVIEW=false;
+function startPreview(){
+  PREVIEW=true;CLOUD.email='미리보기';const startTab=location.hash.slice(1)||'dash';document.body.classList.add('preview');
+  DB=blankDB();applyCodes();
+  document.body.classList.remove('locked');$('#auth').innerHTML='';
+  document.body.insertAdjacentHTML('afterbegin','<div class="preview-bar">미리보기 · 예시 데이터로 화면만 확인하는 중이에요. 여기서 입력한 내용은 실제 사이트에 저장되지 않아요.</div>');
+  const _toast=toast;window.toast=()=>{};loadSample();window.toast=_toast;
+  $('#fileNote').innerHTML='<span class="cloud-st">미리보기 (저장 안 됨)</span>';
+  go(startTab);
 }

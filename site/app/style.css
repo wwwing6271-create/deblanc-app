@@ -239,3 +239,5 @@ button:disabled{opacity:.35;cursor:default}
 table.grid{font-size:12.5px}
 table.grid td,table.grid th{padding-left:8px;padding-right:8px}
 @media (max-width:900px){nav button{white-space:nowrap;flex:none}}
+.preview-bar{position:sticky;top:0;z-index:30;background:var(--text);color:#f7f5f1;text-align:center;font-size:12px;letter-spacing:.02em;padding:8px 16px}
+body.preview .side{top:34px}

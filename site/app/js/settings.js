@@ -38,7 +38,7 @@ function exportCSV(){
 }
 function resetAll(){if(!confirm('모든 고객·품목·수주 데이터를 지울까요? 되돌릴 수 없어요.\n(먼저 백업 파일을 저장해두는 걸 추천해요)'))return;if(!confirm('정말 지울까요?'))return;const s=DB.settings;DB=blankDB();DB.settings.templates=s.templates;DB.settings.trackerKey=s.trackerKey;DB.settings.codes=s.codes;applyCodes();save();render()}
 function loadSample(){
-  if(DB.orders.length&&!confirm('지금 데이터에 예시 데이터를 더할까요?'))return;
+  if(DB.orders.length&&!PREVIEW&&!confirm('지금 데이터에 예시 데이터를 더할까요?'))return;
   const d=n=>{const t=new Date();t.setDate(t.getDate()+n);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
   const C=[['김지은','010-1234-5678','인스타그램','@jieun_k'],['박서연','010-2222-3333','스레드','@sy.park'],['이민정','010-4444-5555','블로그',''],['최유나','010-6666-7777','인스타그램','@yuna.c']].map(([name,phone,channel,handle])=>({id:uid(),name,phone,channel,handle,address:'',memo:'',createdAt:d(-60)}));
   DB.customers.push(...C);
