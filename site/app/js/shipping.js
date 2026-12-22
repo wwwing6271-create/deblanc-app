@@ -28,8 +28,9 @@ async function trackOne(id,quiet){
   const o=DB.orders.find(x=>x.id===id);const c=courier(o.courier);const cell=$('#tr_'+id);
   if(!c||!o.invoice)return;if(cell)cell.textContent='불러오는 중...';
   try{
-    const url=`https://info.sweettracker.co.kr/api/v1/trackingInfo?t_key=${encodeURIComponent(DB.settings.trackerKey)}&t_code=${c.code}&t_invoice=${encodeURIComponent(o.invoice.replace(/[^0-9A-Za-z]/g,''))}`;
-    const r=await fetch(url);const d=await r.json();
+    // 키가 주소(URL)에 남지 않도록 POST로 보낸다(GET 방식은 스마트택배에서 종료 예정)
+    const r=await fetch('https://info.sweettracker.co.kr/api/v1/trackingInfo',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({t_key:DB.settings.trackerKey,t_code:c.code,t_invoice:o.invoice.replace(/[^0-9A-Za-z]/g,'')})});const d=await r.json();
     if(d.status===false||d.code){throw new Error(d.msg||'조회 실패')}
     const last=d.lastDetail||(d.trackingDetails||[]).slice(-1)[0]||{};
     o.track={complete:!!d.complete,text:[last.timeString,last.where,last.kind].filter(Boolean).join(' · ')||'조회 결과 없음',at:new Date().toLocaleString('ko-KR')};
