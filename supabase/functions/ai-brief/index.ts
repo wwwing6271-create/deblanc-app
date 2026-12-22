@@ -5,6 +5,7 @@
 // - 화면에서는 집계 숫자만 보낸다(고객 이름·연락처 없음).
 // - kind: 'dash'·'ews' = AI 브리핑, 'ask' = JARVIS(자료를 보고 질문에 답하고, 지시는 제안(actions)으로만 돌려준다.
 //   실제 변경은 사이트에서 사용자가 [적용]을 눌러야 일어난다).
+// - kind: 'customs' = 관세청 유니패스 화물통관진행정보 조회. 인증키는 Secrets(UNIPASS_KEY)에만 둔다. 송장번호(HBL)만 보낸다.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const ALLOWED_ORIGINS = ["https://deblanc.netlify.app"];
@@ -53,6 +54,53 @@ JSON 자료(수주·고객·품목·고정비·월별손익)는 판매·납기 �
   - 주문을 가리키는 말이 모호하면 actions를 비우고 어떤 주문인지 되묻습니다. 단순 질문에는 actions를 비웁니다.
 - reason에는 제안 이유를 한 문장으로 씁니다.`;
 
+/* ---------- 관세청 유니패스: 화물통관진행정보 ---------- */
+const UNIPASS_URL = "https://unipass.customs.go.kr:38010/ext/rest/cargCsclPrgsInfoQry/retrieveCargCsclPrgsInfo";
+const unxml = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&").trim();
+const tag = (xml: string, name: string) => unxml(xml.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1] ?? "");
+const blocks = (xml: string, name: string) => [...xml.matchAll(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "g"))].map((m) => m[1]);
+
+class CustomsError extends Error {}
+async function unipass(key: string, params: Record<string, string>) {
+  let xml = "";
+  try {
+    const r = await fetch(`${UNIPASS_URL}?${new URLSearchParams({ crkyCn: key, ...params })}`, { signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) throw new CustomsError(`관세청 서버 응답 ${r.status}`);
+    xml = await r.text();
+  } catch (e) {
+    // 원래 오류 문구에는 인증키가 든 주소가 섞일 수 있어 그대로 내보내지 않는다
+    throw e instanceof CustomsError ? e : new CustomsError("관세청 서버에 연결하지 못했어요");
+  }
+  const notice = tag(xml, "ntceInfo");
+  const count = Number(tag(xml, "tCnt") || NaN);
+  // 여러 건이면 notice가 [N00]으로 시작하고 목록만 온다. 오류면 tCnt가 -1이거나 없다.
+  if (!(count >= 0)) throw new CustomsError((notice || "관세청 응답을 읽지 못했어요").replaceAll(key, "***"));
+  return { count, xml };
+}
+// 송장번호(HBL)로 올해 → 작년 순서로 찾는다(관세청 조회에는 연도가 꼭 필요하다)
+async function customsLookup(key: string, no: string) {
+  const year = Number(new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 4));
+  for (const y of [year, year - 1]) {
+    let { count, xml } = await unipass(key, { hblNo: no, blYy: String(y) });
+    if (!count) continue;
+    let matches = 1;
+    const list = blocks(xml, "cargCsclPrgsInfoQryVo");
+    if (count > 1 && list.length > 1) {
+      // 같은 번호로 여러 건이면 가장 최근에 입항한 것을 보여주고, 화면에 건수를 알린다
+      matches = list.length;
+      const latest = list.sort((a, b) => tag(b, "etprDt").localeCompare(tag(a, "etprDt")))[0];
+      ({ count, xml } = await unipass(key, { cargMtNo: tag(latest, "cargMtNo") }));
+      if (!count) continue;
+    }
+    const info = blocks(xml, "cargCsclPrgsInfoQryVo")[0] ?? "";
+    const events = blocks(xml, "cargCsclPrgsInfoDtlQryVo")
+      .map((e) => ({ at: tag(e, "prcsDttm"), step: tag(e, "cargTrcnRelaBsopTpcd"), place: tag(e, "shedNm") }))
+      .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20);
+    return { found: true, matches, status: tag(info, "csclPrgsStts"), progress: tag(info, "prgsStts"), at: tag(info, "prcsDttm"), arrival: tag(info, "etprDt"), events };
+  }
+  return { found: false };
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
@@ -74,8 +122,16 @@ Deno.serve(async (req) => {
   // 2) 요청 읽기
   const raw = await req.text();
   if (raw.length > MAX_BODY_ASK) return json({ error: "too_large" }, 413, origin);
-  let body: { kind?: string; data?: unknown; question?: string; history?: { role?: string; text?: string }[] };
+  let body: { kind?: string; data?: unknown; question?: string; history?: { role?: string; text?: string }[]; no?: string };
   try { body = JSON.parse(raw); } catch { return json({ error: "bad_json" }, 400, origin); }
+  if (body.kind === "customs") {
+    const no = String(body.no ?? "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+    if (no.length < 6 || no.length > 30) return json({ error: "bad_no" }, 400, origin);
+    const uk = (Deno.env.get("UNIPASS_KEY") ?? "").trim();
+    if (!uk) return json({ error: "no_customs_key" }, 500, origin);
+    try { return json(await customsLookup(uk, no), 200, origin); }
+    catch (e) { return json({ error: "customs", message: (e as Error).message }, 502, origin); }
+  }
   if (!["dash", "ews", "ask"].includes(String(body.kind))) return json({ error: "bad_kind" }, 400, origin);
   const isAsk = body.kind === "ask";
   if (!isAsk && raw.length > MAX_BODY) return json({ error: "too_large" }, 413, origin);
