@@ -8,4 +8,4 @@ const CONFIG={
   SUPABASE_KEY:'sb_publishable_G-EbqfEIw9XXqWjPhRVLGw_pMi6qQjE'
 };
 /* 고객용 사이트 주소. 왼쪽 메뉴 위의 '고객용 사이트' 버튼이 여기로 연결된다(비어 있으면 '준비 중'). */
-const SHOP_URL='';
+const SHOP_URL='https://deblanc-crm.netlify.app';
