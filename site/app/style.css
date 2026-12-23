@@ -460,3 +460,13 @@ body.jv-open .jv-panel{transform:none}
 .jv-keys{width:100%;font-size:11px;color:var(--text3)}
 .ai-body{padding-bottom:80px}
 @media (max-width:900px){.jv-in{padding-bottom:16px}.jv-keys{display:none}}
+
+/* ---------- 품목 사진 ---------- */
+.photos{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0;align-items:flex-start}
+.photos .ph img{display:block;width:120px;height:120px;object-fit:cover;border:1px solid var(--line);margin-bottom:6px}
+.photos .ph .row{gap:6px;justify-content:space-between;min-height:28px}
+
+/* ---------- 고객용 사이트 바로가기 ---------- */
+.shop-link{display:flex;justify-content:space-between;align-items:center;margin-top:20px;padding:10px 14px;border:1px solid var(--gold);border-radius:var(--radius);font-size:13px;font-weight:600;text-decoration:none;color:var(--text);background:var(--gold-soft)}
+.shop-link:hover{background:var(--text);border-color:var(--text);color:#fff}
+.shop-link.off,.shop-link.off:hover{border-color:var(--line);background:none;color:var(--text2);font-weight:400}

@@ -53,7 +53,13 @@ function saveOrder(){
   if(!cname){alert('고객 이름을 입력해주세요');return}
   o.lines=o.lines.filter(l=>l.name.trim());
   if(!o.lines.length){alert('품목을 하나 이상 입력해주세요');o.lines=[{name:'',brand:'',qty:1,cost:'',price:'',supplier:''}];renderLines();return}
-  let c=DB.customers.find(x=>x.name===cname);
+  // 이름이 같아도 연락처가 다르면 다른 사람일 수 있다. 고객용 사이트에서 남의 주문이 보이지 않게 확인한다.
+  const phone=$('#oPhone').value.trim(),dg=s=>(s||'').replace(/\D/g,'');
+  const same=DB.customers.filter(x=>x.name===cname);
+  let c=same.find(x=>dg(phone)&&dg(x.phone)===dg(phone))||same.find(x=>x.id===o.customerId&&!dg(phone))||same.find(x=>!dg(x.phone)||!dg(phone));
+  if(!c&&same.length){
+    if(confirm(`${cname} 고객이 이미 있는데 연락처가 달라요 (${same[0].phone}).\n\n확인: 같은 이름의 새 고객으로 등록\n취소: 저장하지 않고 돌아가기`))c=undefined;else return;
+  }
   if(!c){c={id:uid(),name:cname,phone:$('#oPhone').value.trim(),channel:$('#oChannel').value,handle:'',address:'',memo:'',createdAt:todayStr()};DB.customers.push(c)}
   else if(!c.phone&&$('#oPhone').value.trim())c.phone=$('#oPhone').value.trim();
   {const cu=$('#oCustoms').value.replace(/\s/g,'').toUpperCase();if(cu&&cu!==c.customs){if(c.customs&&!confirm(`${c.name} 고객의 통관부호를 ${cu}(으)로 바꿀까요?`)){}else c.customs=cu}}

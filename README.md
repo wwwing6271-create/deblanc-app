@@ -1,6 +1,8 @@
 # DEBLANC 판매·납기 관리
 
 - `site/` : 배포되는 웹앱 (Netlify가 이 폴더를 그대로 올림, `main` 브랜치에 올라오면 자동 배포)
+- `shop/` : 고객용 사이트 (물품 찾기, 내 주문 조회). 별도 Netlify 사이트로 올림(Base directory = `shop`)
+- `tools/` : 고객용 사이트 미리보기 파일 만들기 (배포되지 않음)
 - `setup/` : Supabase 데이터베이스 설정 SQL과 설정 방법 (배포되지 않음)
 
 데이터와 로그인은 Supabase가 담당하고, 보안 규칙(RLS + 2단계 인증)은 `setup/1_데이터베이스_설정.sql`에 있습니다.

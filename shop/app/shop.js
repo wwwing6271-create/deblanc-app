@@ -1,0 +1,141 @@
+/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수 두 개만 부른다. 정의는 setup/4_고객용사이트_설정.sql */
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function rpc(fn,args={}){
+  if(window.SHOP_MOCK)return window.SHOP_MOCK(fn,args);
+  const r=await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_KEY},body:JSON.stringify(args)});
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+}
+const photo=p=>/^data:image\//.test(p)?p:`${CONFIG.SUPABASE_URL}/storage/v1/object/public/item-photos/${p.split('/').map(encodeURIComponent).join('/')}`;
+const kind=c=>/지갑/.test(c)?'wallet':/신발|슈즈/.test(c)?'shoe':/액세서리|스카프|의류/.test(c)?'scarf':/백팩/.test(c)?'pack':'flap';
+const pic=(p,cat,alt='')=>p?`<img src="${esc(photo(p))}" alt="${esc(alt)}" loading="lazy">`:art(kind(cat||''),'#bfae95');
+
+/* ---------- 물품 찾기 ---------- */
+let CAT=null,LOADERR=false;
+const F={q:'',cat:'전체',brand:'',sort:'new'};
+async function loadCatalog(){
+  LOADERR=false;find();
+  try{CAT=await rpc('shop_catalog')}catch(e){LOADERR=true}
+  if(CAT){
+    $('#brand').innerHTML='<option value="">모든 브랜드</option>'+[...new Set(CAT.items.map(p=>p.brand).filter(Boolean))].sort().map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('');
+    $('#biz').textContent=CAT.biz;$('#biz').hidden=!CAT.biz;
+  }
+  find();
+}
+$('#sort').innerHTML='<option value="new">최근 등록순</option><option value="name">이름순</option>';
+$('#brand').innerHTML='<option value="">모든 브랜드</option>';
+function find(){
+  if(!CAT){$('#count').textContent='';$('#list').innerHTML=`<div class="none"><p>${LOADERR?'제품을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'제품을 불러오는 중이에요.'}</p>${LOADERR?'<button class="btn line" id="reload">다시 불러오기</button>':''}</div>`;return}
+  const cats=['전체',...new Set(CAT.items.map(p=>p.category).filter(Boolean))];
+  $('#cats').innerHTML=cats.map(c=>`<button data-cat="${esc(c)}" aria-pressed="${c===F.cat}">${esc(c)}</button>`).join('');
+  $('#brand').value=F.brand;$('#sort').value=F.sort;if($('#q').value!==F.q)$('#q').value=F.q;
+  const w=F.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const l=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${p.brand} ${p.name} ${p.category} ${p.desc}`.toLowerCase().includes(x)));
+  if(F.sort==='name')l.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
+  $('#count').textContent=CAT.items.length?`제품 ${l.length}개`:'';
+  $('#list').innerHTML=l.length?`<div class="grid">${l.map(p=>`<button class="item" data-item="${esc(p.id)}"><span class="pic">${pic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span>${p.lead?`<span class="ld">예상 납기 ${esc(p.lead)}</span>`:''}</button>`).join('')}</div>`
+    :CAT.items.length?`<div class="none"><p>조건에 맞는 제품이 없어요. 찾으시는 제품을 알려주시면 확인해 드릴게요.</p><button class="btn line" id="reset">검색 조건 지우기</button></div>`
+    :'<div class="none"><p>제품을 준비하고 있어요. 곧 이곳에서 보실 수 있어요.</p></div>';
+}
+function detail(id){
+  const p=CAT.items.find(x=>x.id===id);if(!p)return;
+  const ask=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 가격 문의드려요.`;
+  $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${p.photos.length>1?`<div class="thumbs">${p.photos.map((x,i)=>`<button data-ph="${i}" aria-pressed="${!i}" aria-label="사진 ${i+1}"><img src="${esc(photo(x))}" alt=""></button>`).join('')}</div>`:''}</div>
+  <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><p class="big">가격 문의</p>${p.desc?`<p>${esc(p.desc)}</p>`:''}
+  ${p.category||p.lead?`<dl>${p.category?`<dt>분류</dt><dd>${esc(p.category)}</dd>`:''}${p.lead?`<dt>예상 납기</dt><dd>주문 후 ${esc(p.lead)}</dd>`:''}</dl>`:''}
+  <p class="fine">${CAT.chat?'누르면 문의 문구가 복사되고 카카오톡 오픈채팅방이 열려요. 채팅방에 붙여넣어 보내주세요.':'아래 문구를 복사해 주문하시던 채널로 보내주세요.'}</p>
+  ${CAT.chat?`<a class="btn" id="chat" href="${esc(CAT.chat)}" target="_blank" rel="noopener" data-t="${esc(ask)}">가격 문의하기</a>`:`<button class="btn" id="copy" data-t="${esc(ask)}">문의 문구 복사하기</button>`}
+  <button class="btn line" id="close">닫기</button></div></div>`;
+  $('#dlg')._p=p;$('#dlg').showModal();
+}
+
+/* ---------- 내 주문 조회 ---------- */
+let RES=null,SEL=0,BUSY=false;
+const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const D8=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?new Date(s+'T00:00:00'):null;
+const md=d=>`${d.getMonth()+1}월 ${d.getDate()}일`,wk=d=>'일월화수목금토'[d.getDay()]+'요일';
+const stamp=s=>{const n=String(s||'').replace(/\D/g,'');return n.length>=8?`${+n.slice(4,6)}.${+n.slice(6,8)}${n.length>=12?` ${n.slice(8,10)}:${n.slice(10,12)}`:''}`:''};
+/* 세관 용어 풀이 */
+const EASY=[[/보류/,'세관에서 추가로 확인하고 있어요'],[/입항|하선|하기/,'국내에 도착했어요'],[/수입신고\s*수리|통관목록\s*심사완료/,'통관이 승인됐어요'],[/반출/,'세관 창고에서 나왔어요'],[/반입/,'세관 창고에 도착했어요'],[/검사/,'세관에서 물건을 확인하고 있어요'],[/수입신고|심사/,'세관에서 서류를 확인하고 있어요']];
+const easy=s=>EASY.find(([r])=>r.test(s))?.[1]||'';
+/* 관리 화면의 진행상황과 통관·택배 내역을 합쳐 고객에게 보일 단계를 정한다 */
+function view(o){
+  const c=o.clear,ct=`${c.status} ${c.progress}`,dom=o.domestic,ev=o.track.events;
+  const cDone=c.found&&/수입신고\s*수리|통관목록\s*심사완료|반출완료/.test(ct),hold=c.found&&!cDone&&/보류|검사|취하|각하/.test(ct);
+  let st;
+  if(o.type==='delivered'||o.track.complete)st=6;
+  else if(o.type==='shipped')st=!dom&&c.found&&!cDone?3:dom||cDone||ev.length?5:2; // 해외에서 바로 보낸 송장은 통관 전까지 '오는 중'
+  else if(o.type==='ready')st=4;
+  else if(!dom&&(c.found||/통관/.test(o.status)))st=cDone?4:3;
+  else st=/배송/.test(o.status)?2:/발주|확보|매입/.test(o.status)?1:0;
+  const due=D8(o.expected||o.promised),was=D8(o.promised),t=today();
+  const late=st<6&&due&&was&&due>was,over=st<6&&due&&(o.expected||o.promised)<t,isToday=(o.expected||o.promised)===t;
+  let h=[o.status&&o.status!=='주문접수'?`${o.status} 단계예요`:'주문을 확인했어요',dom?'상품을 확보하고 있어요':'현지에서 상품을 확보하고 있어요',dom?'물건이 이동하고 있어요':'해외에서 오고 있어요',hold?'세관에서 추가로 확인하고 있어요':'통관 심사를 받고 있어요','국내에서 발송을 준비하고 있어요','고객님께 가고 있어요','배송이 완료됐어요'][st];
+  let s=[o.desc,o.desc,'물건이 현지를 출발해 국내로 오고 있어요.',hold?'세관 확인이 끝나면 배송이 이어져요. 필요한 서류가 있으면 따로 연락드려요.':'물건이 국내에 도착해 세관에서 확인하고 있어요. 심사가 끝나면 바로 배송이 이어져요.',cDone&&o.type!=='ready'?'통관을 마치고 배송을 준비하고 있어요.':o.desc,'택배사가 물건을 배송하고 있어요.','받아보신 제품에 궁금한 점이 있으면 편하게 문의해 주세요.'][st]||'';
+  if(st===2&&dom)s=o.desc;
+  if(st===5&&/배송출발|배달출발|배달중/.test((ev[0]?.kind||'').replace(/\s/g,''))){h='배송 기사님이 출발했어요';s='곧 받아보실 수 있어요.'}
+  if(over){s=`도착 예정일이 지나 새 일정을 확인하고 있어요. ${s}`}
+  else if(late){if(st<5)h='예정보다 늦어지고 있어요';s=`도착 예정일이 바뀌었어요. ${s} 기다리시게 해 죄송합니다.`}
+  return{st,h,s,due,was:late?was:null,late:late||over,isToday,cDone,hold,dom};
+}
+const lineName=o=>{const l=o.lines;return l.length?l[0].name+(l.length>1?` 외 ${l.length-1}건`:''):'주문'};
+const log=a=>`<ol class="log">${a.map(([t,b,s])=>`<li><time>${esc(t)}</time><i></i><div><b>${esc(b)}</b>${s?`<small>${esc(s)}</small>`:''}</div></li>`).join('')}</ol>`;
+function order(){
+  $('#ask').hidden=!!RES;$('#res').hidden=!RES;$('#goBtn').disabled=BUSY;$('#goBtn').textContent=BUSY?'찾고 있어요':'조회하기';
+  if(!RES)return;
+  const o=RES.orders[SEL],v=view(o),done=v.st===6,c=o.clear,doneAt=done&&o.track.complete?stamp(o.track.events[0]?.at).split(' ')[0]:'';
+  const eta=done?(doneAt?`<span>받으신 날</span><strong>${doneAt.replace('.','월 ')}일</strong>`:''):v.due?`<span>도착 예정${v.was?` · 처음 안내 <s>${md(v.was)}</s>`:''}</span><strong>${v.isToday?'오늘, ':''}${md(v.due)} ${wk(v.due)}</strong>`:'<span>도착 예정</span><strong>일정 확인 중</strong>';
+  const cEv=c.events.map(e=>[stamp(e.at),e.step||'',easy(e.step||'')]),tEv=o.track.events.map(e=>[stamp(e.at),e.kind||'',e.where||'']);
+  const cs=v.cDone||done?'통관 완료':v.hold?'확인 중':v.st===3?'심사 중':c.found?'진행 중':v.st>3?'통관 완료':'시작 전';
+  const ts=done?'배송 완료':tEv.length||v.st===5?'배송 중':'시작 전';
+  const stops=v.dom?[['DEBLANC',v.st<5?STEP[v.st]:'출발했어요'],['고객님',done?'도착했어요':v.st===5?'가는 중':'도착 전']]
+    :[['현지',v.st<2?STEP[v.st]:'출발했어요'],['세관',v.st<3?'도착 전':v.st===3?'심사 중':'통과했어요'],['고객님',done?'도착했어요':v.st===5?'가는 중':'도착 전']];
+  $('#res').innerHTML=`<div class="wrap"><div class="who"><h2>${esc(RES.name)} 님의 주문</h2><button class="btn line" id="again">다른 이름으로 조회</button></div>
+  <div class="orders" role="group" aria-label="주문 선택">${RES.orders.map((x,i)=>{const w=view(x);return`<button data-o="${i}" aria-pressed="${i===SEL}">${pic(x.lines[0]?.photo,x.lines[0]?.category)}<span><b>${esc(lineName(x))}</b><small>${STEP[w.st]}${w.late?' · 지연':''}</small></span></button>`}).join('')}</div></div>
+  <div class="trip"><div class="wrap"><div class="top"><div><h1>${esc(v.h)}</h1><p class="sub">${esc(v.s)}</p></div><div class="eta">${eta}</div></div>
+  <div class="scene">${scene(v.st,v.dom)}<ul class="stops">${stops.map(([a,b],i)=>`<li style="left:${i?60:0}%"><b>${a}</b>${esc(b)}</li>`).join('')}</ul></div></div></div>
+  <div class="wrap"><div class="ctop fine">주문번호 ${esc(o.no)} · ${o.lines.map(l=>esc([l.brand,l.name].filter(Boolean).join(' '))+(l.qty>1?` ${+l.qty}개`:'')).join(', ')}</div></div>
+  <div class="wrap logs">${v.dom?'':`<section><div class="hd"><h3>통관 조회</h3><span class="tag ${cs==='통관 완료'?'ok':cs==='시작 전'?'wait':''}">${cs}</span></div>${cEv.length?log(cEv):`<p class="empty">${cs==='통관 완료'?'통관을 마쳤어요.':cs==='심사 중'?'세관 진행 내역이 확인되면 여기에 표시돼요.':'물건이 국내에 도착하면 세관 진행 내역이 여기에 표시돼요.'}</p>`}${c.checked&&c.found?`<p class="fine ctop">${esc(c.checked)} 확인</p>`:''}</section>`}
+  <section><div class="hd"><h3>배송 조회</h3><span class="tag ${done?'ok':ts==='시작 전'?'wait':''}">${ts}</span></div>${tEv.length?log(tEv):`<p class="empty">${done?'배송을 마쳤어요.':v.st===5?'택배사에 접수됐어요.':'택배사가 물건을 받으면 이동 내역이 여기에 표시돼요.'}</p>`}
+  <p class="fine ctop">${tEv.length&&o.track.checked?esc(o.track.checked)+' 확인. ':''}${/^https:\/\//.test(o.url)?`<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.courier||'택배사')}에서 실시간으로 보기</a>`:''}</p></section></div>`;
+}
+const err=t=>{$('#err').textContent=t;$('#err').hidden=!t};
+$('#f').addEventListener('submit',async e=>{
+  e.preventDefault();if(BUSY)return;
+  const n=$('#nm').value.trim(),p=$('#ph').value.replace(/\D/g,'');
+  if(!n||p.length<9)return err('이름과 휴대전화번호를 모두 입력해 주세요.');
+  err('');BUSY=true;order();
+  let r;try{r=await rpc('shop_lookup',{p_name:n,p_phone:p})}catch(x){r=null}
+  BUSY=false;
+  if(r?.ok){RES=r;SEL=0;order();scrollTo(0,0);return}
+  order();
+  err(!r?'조회하지 못했어요. 잠시 후 다시 시도해 주세요.':r.reason==='locked'?'여러 번 맞지 않아 잠시 조회를 막았어요. 10분 뒤에 다시 시도해 주세요.':r.reason==='input'?'이름과 휴대전화번호를 다시 확인해 주세요.':'입력하신 정보와 맞는 주문이 없어요. 주문하실 때 알려주신 이름과 번호인지 확인해 주세요.');
+});
+$('#ph').addEventListener('input',e=>{const n=e.target.value.replace(/\D/g,'').slice(0,11);e.target.value=n.length>7?`${n.slice(0,3)}-${n.slice(3,-4)}-${n.slice(-4)}`:n.length>3?`${n.slice(0,3)}-${n.slice(3)}`:n});
+
+/* ---------- 공통 ---------- */
+$('#q').addEventListener('input',e=>{F.q=e.target.value;find()});
+$('#brand').addEventListener('change',e=>{F.brand=e.target.value;find()});
+$('#sort').addEventListener('change',e=>{F.sort=e.target.value;find()});
+document.addEventListener('click',e=>{
+  if(e.target===$('#dlg'))return $('#dlg').close();
+  const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
+  if(d.cat!=null){F.cat=d.cat;find();[...document.querySelectorAll('[data-cat]')].find(x=>x.dataset.cat===d.cat)?.focus()}
+  else if(d.item!=null)detail(d.item);
+  else if(d.ph!=null){const p=$('#dlg')._p;$('#big').innerHTML=pic(p.photos[+d.ph],p.category,p.name);document.querySelectorAll('[data-ph]').forEach(x=>x.setAttribute('aria-pressed',x===b))}
+  else if(d.o!=null){SEL=+d.o;order();document.querySelector(`[data-o="${SEL}"]`).focus({preventScroll:true})}
+  else if(b.id==='reset'){Object.assign(F,{q:'',cat:'전체',brand:''});find()}
+  else if(b.id==='reload')loadCatalog();
+  else if(b.id==='again'){RES=null;$('#nm').value=$('#ph').value='';err('');order();$('#nm').focus()}
+  else if(b.id==='close')$('#dlg').close();
+  else if(b.id==='chat')navigator.clipboard?.writeText(d.t).catch(()=>{}); // 링크는 그대로 열린다
+  else if(b.id==='copy')navigator.clipboard.writeText(d.t).then(()=>b.textContent='복사했어요',()=>b.textContent=d.t);
+});
+function route(){const v=location.hash==='#order'?'order':'find';$('#vFind').hidden=v!=='find';$('#vOrder').hidden=v!=='order';
+  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0)}
+addEventListener('hashchange',route);
+$('#still').innerHTML=stillArt();$('#askScene').innerHTML=scene(2);
+order();route();loadCatalog();
+}

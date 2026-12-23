@@ -13,6 +13,10 @@ function renderSettings(){
    <button onclick="exportCSV()">수주 내역 엑셀(CSV)로 내보내기</button></div></div>
   <div class="card"><h3>납기 경보 기준</h3>
    <div class="row">예상 납기까지 <input type="number" min="1" value="${s.warnDays}" style="width:70px" onchange="DB.settings.warnDays=num(this.value)||7;save()"> 일 이내면 '납기 임박'으로 표시</div></div>
+  <div class="card"><h3>고객용 사이트</h3>
+   <p class="small muted" style="margin-top:0">가격은 '가격 문의'로 표시돼요. 카카오톡 오픈채팅방 주소를 넣으면 고객이 '가격 문의하기'를 눌렀을 때 채팅방이 바로 열려요. 비워 두면 문의 문구를 복사하는 버튼만 나와요.</p>
+   <div class="grid2"><label class="f">오픈채팅방 주소<input id="shChat" type="url" value="${esc(s.shop.chat)}" placeholder="https://open.kakao.com/o/..." onchange="saveShop()"></label>
+   <label class="f">사업자 정보 (사이트 맨 아래에 표시)<input id="shBiz" value="${esc(s.shop.biz)}" placeholder="상호, 대표자, 사업자등록번호, 연락처" onchange="saveShop()"></label></div></div>
   <div class="card"><h3>품목 자동 등록</h3>
    <label class="row"><input type="checkbox" ${s.autoRegister?'checked':''} onchange="DB.settings.autoRegister=this.checked;save()"> 수주 입력 때 처음 보는 품목은 품목 목록에 자동으로 등록</label></div>
   <div class="card"><h3>배송상태 자동 불러오기 (선택)</h3>
@@ -28,6 +32,8 @@ function renderSettings(){
    <div class="row"><button onclick="loadSample()">예시 데이터 넣어보기</button>${sampleCount().total?`<button onclick="clearSample()">예시 데이터만 지우기 (${sampleCount().total}건)</button>`:''}<button class="danger" onclick="resetAll()">모든 데이터 지우기</button></div>
    <div class="hint">예시 데이터는 2년치 고객·품목·수주(약 230건)예요. 직접 입력한 자료와 섞여 있어도 '예시 데이터만 지우기'를 누르면 예시만 깨끗이 지워져요.</div></div>`;
 }
+function saveShop(){const v=$('#shChat').value.trim();if(v&&!/^https:\/\/open\.kakao\.com\/\S+$/.test(v)){alert('오픈채팅방 주소는 https://open.kakao.com/ 으로 시작해야 해요');return}
+  DB.settings.shop.chat=v;DB.settings.shop.biz=$('#shBiz').value.trim();save();toast('저장했어요')}
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function exportBackup(){DB.settings.lastBackup=new Date().toISOString();save();download(`deblanc_백업_${todayStr()}.json`,JSON.stringify(DB,null,1),'application/json');toast('백업 파일을 저장했어요 (다운로드 폴더)')}
 function importBackup(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.orders||!d.customers)throw 0;if(!confirm(`백업 파일로 복원할까요?\n고객 ${d.customers.length}명 · 품목 ${d.items.length}개 · 수주 ${d.orders.length}건\n지금 데이터는 이 백업으로 바뀝니다.`))return;DB=normalize(d);applyCodes();save();toast('복원했어요');render()}catch(e){alert('올바른 백업 파일이 아니에요')}};r.readAsText(f)}

@@ -61,9 +61,10 @@ const DEFAULT_TEMPLATES=[
 
 오래 기다려주셔서 감사합니다. 받아보시고 문의사항 있으시면 연락 주세요.`}
 ];
-function blankDB(){return{customers:[],items:[],orders:[],costs:[],settings:{warnDays:7,autoRegister:true,trackerKey:'',templates:JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),lastBackup:null,codes:defaultCodes()},trash:{orders:[],customers:[],items:[],costs:[]}}}
+function blankDB(){return{customers:[],items:[],orders:[],costs:[],settings:{warnDays:7,autoRegister:true,trackerKey:'',templates:JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),lastBackup:null,codes:defaultCodes(),shop:{chat:'',biz:''}},trash:{orders:[],customers:[],items:[],costs:[]}}}
 let DB=load();
 function normalize(d){const b=blankDB();d.settings=Object.assign(b.settings,d.settings||{});if(!d.settings.codes)d.settings.codes=defaultCodes();if(!d.settings.codes.ship)d.settings.codes.ship=defaultCodes().ship;d.customers=d.customers||[];d.items=d.items||[];d.orders=d.orders||[];d.costs=d.costs||[];
+  d.settings.shop=Object.assign({chat:'',biz:''},d.settings.shop||{});
   d.trash=Object.assign({orders:[],customers:[],items:[],costs:[]},d.trash||{});
   if(!d.settings.codes.costcat)d.settings.codes.costcat=defaultCodes().costcat;
   ['orders','customers','items','costs'].forEach(k=>{const del=d[k].filter(x=>x.deleted==='Y');if(del.length){d[k]=d[k].filter(x=>x.deleted!=='Y');d.trash[k].push(...del)}});

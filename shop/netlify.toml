@@ -1,0 +1,5 @@
+# 고객용 사이트 (Netlify에서 Base directory = shop)
+[build]
+  publish = "."
+  # shop 폴더가 바뀌지 않은 푸시는 건너뛰어 크레딧을 아낀다
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."

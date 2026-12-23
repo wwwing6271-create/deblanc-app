@@ -173,7 +173,7 @@ function custDetail(id){
 }
 
 /* =================== 품목 조회 =================== */
-const SI_DEFAULT=()=>({brand:'',name:'',category:'',supplier:'',auto:'',sold:'',del:'N'});
+const SI_DEFAULT=()=>({brand:'',name:'',category:'',supplier:'',auto:'',sold:'',pub:'',del:'N'});
 let SI=SI_DEFAULT();
 const SI_FIELDS=()=>[
   {k:'brand',label:'브랜드'},
@@ -182,32 +182,34 @@ const SI_FIELDS=()=>[
   {k:'supplier',label:'공급처',type:'select',options:[['','전체'],...codeNames('supplier',true)]},
   {k:'auto',label:'등록 방식',type:'select',options:[['','전체'],['auto','수주에서 자동 등록'],['manual','직접 등록']]},
   {k:'sold',label:'판매 실적',type:'select',options:[['','전체'],['y','판매 있음'],['n','판매 없음']]},
+  {k:'pub',label:'고객 공개',type:'select',options:[['','전체'],['Y','공개'],['N','비공개']]},
   DEL_FIELD
 ];
 function itemStats(id){const st={qty:0,sales:0,cost:0,orders:0,last:''};DB.orders.filter(o=>!isCancel(o)).forEach(o=>{let hit=false;o.lines.forEach(l=>{if(l.itemId!==id)return;hit=true;st.qty+=num(l.qty);st.sales+=lineSales(l);st.cost+=lineCost(l)});if(hit){st.orders++;if(o.date>st.last)st.last=o.date}});return st}
 function renderItems(){
   const s=SI;
-  const rows=delSrc('items',s.del??'N').map(i=>({...i,...itemStats(i.id)})).filter(i=>
+  const rows=delSrc('items',s.del??'N').map(i=>{const{cost:soldCost,...st}=itemStats(i.id);return{...i,...st,soldCost}}).filter(i=>
     has(i.brand,s.brand)&&has(i.name,s.name)&&has(i.category,s.category)&&has(i.supplier,s.supplier)&&
-    (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.sold||(s.sold==='y'?i.qty>0:i.qty===0)));
+    (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.sold||(s.sold==='y'?i.qty>0:i.qty===0))&&(!s.pub||(s.pub==='Y')===(i.pub==='Y')));
   const cols=[
     {k:'brand',label:'브랜드'},
     {k:'name',label:'품목명',render:r=>`<b>${esc(r.name)}</b>${r.auto?' <span class="badge b-gray" title="수주 입력 때 자동 등록됨">자동</span>':''}`},
     {k:'category',label:'분류',cls:'small'},
+    {k:'pub',label:'고객 공개',render:r=>r.pub==='Y'?`<span class="badge b-good">공개</span>${r.photos?.length?'':' <span class="small muted">사진 없음</span>'}`:'<span class="small muted">비공개</span>',csvVal:r=>r.pub==='Y'?'공개':'비공개'},
     {k:'supplier',label:'공급처',cls:'small'},
     {k:'cost',label:'기본 원가',n:1,render:r=>won(r.cost)},
     {k:'price',label:'기본 판매가',n:1,render:r=>won(r.price)},
     {k:'_m',label:'기본 마진',n:1,val:r=>num(r.price)-num(r.cost),render:r=>`${won(num(r.price)-num(r.cost))} <span class="muted small">${pct(num(r.price)-num(r.cost),num(r.price))}</span>`,csvVal:r=>num(r.price)-num(r.cost)},
     {k:'qty',label:'판매 수량',n:1},
     {k:'sales',label:'누적 판매액',n:1,render:r=>won(r.sales)},
-    {k:'_p',label:'누적 이익',n:1,val:r=>r.sales-r.cost,render:r=>won(r.sales-r.cost),csvVal:r=>r.sales-r.cost},
+    {k:'_p',label:'누적 이익',n:1,val:r=>r.sales-r.soldCost,render:r=>won(r.sales-r.soldCost),csvVal:r=>r.sales-r.soldCost},
     {k:'last',label:'최근 판매',render:r=>fmtDate(r.last)}
   ];
   if(s.del!=='N')cols.push(DEL_COL);
   screen('품목','',searchPanel('items',SI_FIELDS(),SI),
     grid('items',cols,rows,{sort:'brand',dir:1,open:id=>inTrash('items',id)?trashModal('items',id):itemDetail(id),
-      actions:`<button class="sm primary" onclick="itemModal()">+ 품목 등록</button><button class="sm" onclick="const id=selected('items','품목');if(id)itemDetail(id)">상세</button><button class="sm danger" onclick="const id=selected('items','품목');if(id)delItem(id)">삭제</button>`,
-      sums:{qty:r=>r.reduce((a,x)=>a+x.qty,0),sales:r=>won(r.reduce((a,x)=>a+x.sales,0)),_p:r=>won(r.reduce((a,x)=>a+x.sales-x.cost,0))},
+      actions:`<button class="sm primary" onclick="itemModal()">+ 품목 등록</button><button class="sm" onclick="const id=selected('items','품목');if(id)itemDetail(id)">상세</button><button class="sm" onclick="const id=selected('items','품목');if(id)togglePub(id)">고객 공개·숨김</button><button class="sm danger" onclick="const id=selected('items','품목');if(id)delItem(id)">삭제</button>`,
+      sums:{qty:r=>r.reduce((a,x)=>a+x.qty,0),sales:r=>won(r.reduce((a,x)=>a+x.sales,0)),_p:r=>won(r.reduce((a,x)=>a+x.sales-x.soldCost,0))},
       empty:DB.items.length?'조건에 맞는 품목이 없습니다.':'아직 품목이 없습니다. 직접 등록하거나, 수주를 입력하면 자동으로 등록돼요.'}));
   bindGrid('items');
 }
@@ -216,7 +218,8 @@ function itemDetail(id){
   const hist=[];DB.orders.forEach(o=>o.lines.forEach(l=>{if(l.itemId===id)hist.push({o,l})}));
   hist.sort((a,b)=>b.o.date.localeCompare(a.o.date));
   openModal(`<h2>품목 상세 · ${esc(itemLabel(i))} <button onclick="closeModal()">닫기</button></h2>
-  ${detailGrid([['브랜드',esc(i.brand)],['품목명',esc(i.name)],['분류',esc(i.category)],['공급처',esc(i.supplier)],['기본 원가',won(i.cost)],['기본 판매가',won(i.price)],['기본 마진',`${won(num(i.price)-num(i.cost))} (${pct(num(i.price)-num(i.cost),num(i.price))})`],['등록',[i.createdAt?fmtDate(i.createdAt):'',i.auto?'수주에서 자동 등록':'직접 등록'].filter(Boolean).join(' · ')],['메모',esc(i.memo)]])}
+  ${detailGrid([['브랜드',esc(i.brand)],['품목명',esc(i.name)],['분류',esc(i.category)],['공급처',esc(i.supplier)],['기본 원가',won(i.cost)],['기본 판매가',won(i.price)],['기본 마진',`${won(num(i.price)-num(i.cost))} (${pct(num(i.price)-num(i.cost),num(i.price))})`],['등록',[i.createdAt?fmtDate(i.createdAt):'',i.auto?'수주에서 자동 등록':'직접 등록'].filter(Boolean).join(' · ')],['메모',esc(i.memo)],['고객 공개',i.pub==='Y'?'공개':'비공개'],['예상 납기',esc(i.lead)],['고객용 설명',esc(i.pubDesc)]])}
+  ${i.photos?.length?`<div class="photos">${i.photos.map(p=>`<div class="ph"><img src="${esc(photoUrl(p))}" alt="품목 사진"></div>`).join('')}</div>`:''}
   <div class="mini-kpis"><div><span>판매 수량</span><b>${st.qty}개</b></div><div><span>누적 판매액</span><b>${won(st.sales)}</b></div><div><span>누적 이익</span><b>${won(st.sales-st.cost)}</b></div><div><span>실제 평균 마진</span><b>${pct(st.sales-st.cost,st.sales)}</b></div></div>
   <h3>판매 내역 <span class="muted small">행을 ${IS_TOUCH?'누르면':'더블클릭하면'} 수주 상세</span></h3>
   ${hist.length?`<div class="grid-wrap short"><table class="grid"><thead><tr><th>주문일</th><th>고객</th><th class="n">수량</th><th class="n">원가</th><th class="n">판매가</th><th class="n">이익</th><th>진행상황</th></tr></thead><tbody>

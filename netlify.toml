@@ -1,3 +1,5 @@
 # Netlify 자동 배포 설정: 빌드 없이 site 폴더를 그대로 올린다.
 [build]
   publish = "site"
+  # 관리 사이트가 바뀌지 않은 푸시는 건너뛰어 크레딧을 아낀다
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- site netlify.toml"

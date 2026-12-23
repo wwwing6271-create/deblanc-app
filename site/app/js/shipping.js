@@ -25,7 +25,7 @@ function renderShip(){
   </tbody></table></div>`:'<div class="empty">해당하는 주문이 없습니다. 수주의 진행상황이 \'국내입고\'가 되거나 송장번호를 넣으면 여기에 나와요.</div>'}</div>`;
 }
 function setShip(id,k,v){const o=DB.orders.find(x=>x.id===id);o[k]=v.trim();
-  if(k==='invoice'){delete o.clear;delete CLEAR_ERR[id]}
+  if(k==='invoice'){delete o.clear;delete o.track;delete CLEAR_ERR[id]}
   if(k==='invoice'&&o.invoice&&OPEN_STATUSES.includes(o.status)){o.status=ST('shipped')||o.status;o.shippedAt=todayStr();toast(`송장 저장 · 진행상황을 ${o.status}(으)로 바꿨어요`)}else toast('저장했어요');
   save();renderShip()}
 async function trackOne(id,quiet){
@@ -37,10 +37,11 @@ async function trackOne(id,quiet){
       body:JSON.stringify({t_key:DB.settings.trackerKey,t_code:c.code,t_invoice:o.invoice.replace(/[^0-9A-Za-z]/g,'')})});const d=await r.json();
     if(d.status===false||d.code){throw new Error(d.msg||'조회 실패')}
     const last=d.lastDetail||(d.trackingDetails||[]).slice(-1)[0]||{};
-    o.track={complete:!!d.complete,text:[last.timeString,last.where,last.kind].filter(Boolean).join(' · ')||'조회 결과 없음',at:new Date().toLocaleString('ko-KR')};
+    o.track={complete:!!d.complete,text:[last.timeString,last.where,last.kind].filter(Boolean).join(' · ')||'조회 결과 없음',at:new Date().toLocaleString('ko-KR'),
+      events:(d.trackingDetails||[]).map(x=>({at:x.timeString||'',where:x.where||'',kind:x.kind||''})).reverse().slice(0,30)}; // 고객용 사이트에 보일 내역(기사 이름·전화번호는 저장하지 않음)
     if(d.complete&&stType(o.status)!=='delivered'&&ST('delivered')){o.status=ST('delivered')}
     save();
-  }catch(e){o.track={text:'불러오기 실패: '+(e.message||e)+' (택배사에서 보기 버튼을 이용하세요)',at:new Date().toLocaleString('ko-KR')};save()}
+  }catch(e){o.track={...(o.track?.events?.length?{events:o.track.events,complete:o.track.complete}:{}),text:'불러오기 실패: '+(e.message||e)+' (택배사에서 보기 버튼을 이용하세요)',at:new Date().toLocaleString('ko-KR')};save()}
   if(!quiet&&TAB==='ship')renderShip();
 }
 async function trackAll(){const ids=DB.orders.filter(o=>o.invoice&&courier(o.courier)&&!['delivered','cancel'].includes(stType(o.status))).map(o=>o.id);toast(`${ids.length}건 조회 중...`);for(const id of ids)await trackOne(id,true);renderShip();toast('배송상태를 불러왔어요')}
@@ -48,7 +49,8 @@ async function trackAll(){const ids=DB.orders.filter(o=>o.invoice&&courier(o.cou
 /* ---------- 통관 상태(관세청 유니패스) ----------
    송장번호를 화물운송장(HBL) 번호로 보고 조회한다. 인증키는 Supabase Secrets(UNIPASS_KEY)에 있고 서버 기능(rapid-task)이 대신 부른다. */
 let CLEAR_ERR={}; // 조회 실패 문구는 저장하지 않고 화면에만 보여준다
-const clearDone=c=>!!c?.found&&/신고수리|심사완료|반출완료/.test(`${c.status} ${c.progress}`);
+// '하기신고수리', '입항적하목록 심사완료'는 도착 단계라 통관 완료로 보지 않는다
+const clearDone=c=>!!c?.found&&/수입신고\s*수리|통관목록\s*심사완료|반출완료/.test(`${c.status} ${c.progress}`);
 const clearHold=c=>!!c?.found&&!clearDone(c)&&/보류|검사|취하|각하/.test(`${c.status} ${c.progress}`);
 const isDomestic=o=>/국내/.test(o.ship||'');
 const clearTargets=list=>list.filter(o=>o.invoice&&!isDomestic(o)&&!clearDone(o.clear)&&!['delivered','cancel'].includes(stType(o.status)));
