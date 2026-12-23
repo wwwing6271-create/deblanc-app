@@ -166,7 +166,7 @@ function jvApply(i,j){
   const a=JV.msgs[i]?.actions?.[j];if(!a||a.applied)return;
   const err=jvCheck(a);if(err){toast(err);jvRenderLog();return}
   const o=jvOrd(a.orderNo);
-  if(a.type==='update_order'){jvChanges(a).forEach(c=>{o[c.k]=c.to});a.applied='적용됨';save();render();toast(`${o.no} 변경했어요`)}
+  if(a.type==='update_order'){const from=o.status;jvChanges(a).forEach(c=>{o[c.k]=c.to});markReturn(o,from);a.applied='적용됨';save();render();toast(`${o.no} 변경했어요`)}
   else if(a.type==='add_cost'){const cat=codeNames('costcat').includes(a.costCategory)?a.costCategory:(a.costCategory?(addCode('costcat',a.costCategory),a.costCategory):'기타');
     DB.costs.push({id:uid(),createdAt:todayStr(),name:a.costName,category:cat,amount:a.amount,cycle:a.costType,from:a.month,to:a.costType==='once'?a.month:'',memo:'JARVIS로 등록'});a.applied='추가됨';save();render();toast('고정비를 추가했어요')}
   else if(a.type==='delete_order'){if(!confirm(`${o.no} (${custName(o.customerId)}) 수주를 삭제할까요?\n삭제 표시만 하고 나중에 복원할 수 있어요.`))return;softDelete('orders',o.id);a.applied='삭제됨';save();render()}

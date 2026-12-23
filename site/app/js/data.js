@@ -1,7 +1,7 @@
 /* ================= 데이터 ================= */
 const KEY='deblanc_db_v1';
 /* 공통코드 기본값 (설정 > 공통코드에서 바꿀 수 있음. 실제 값은 DB.settings.codes) */
-const STATUS_TYPES=[['open','진행 중'],['ready','발송 대기'],['shipped','발송 완료'],['delivered','배송 완료'],['cancel','취소']];
+const STATUS_TYPES=[['open','진행 중'],['ready','발송 대기'],['shipped','발송 완료'],['delivered','배송 완료'],['cancel','취소·반품']];
 const DEFAULT_STATUS=[
   {name:'주문접수',type:'open',desc:'주문이 접수되어 현지 상품 확보를 준비하고 있습니다.'},
   {name:'해외발주',type:'open',desc:'현지에서 상품 확보 및 발주가 진행 중입니다.'},
@@ -10,7 +10,8 @@ const DEFAULT_STATUS=[
   {name:'국내입고',type:'ready',desc:'상품이 국내에 입고되어 검수 후 발송 준비 중입니다.'},
   {name:'발송완료',type:'shipped',desc:'상품이 발송되었습니다.'},
   {name:'배송완료',type:'delivered',desc:'배송이 완료되었습니다.'},
-  {name:'취소',type:'cancel',desc:'주문이 취소되었습니다.'}
+  {name:'취소',type:'cancel',desc:'주문이 취소되었습니다.'},
+  {name:'반품',type:'cancel',ret:true,desc:'반품 처리가 완료되었습니다.'}
 ];
 /* 아래 목록들은 applyCodes()가 DB.settings.codes에서 다시 채운다 */
 let STATUSES=DEFAULT_STATUS.map(s=>s.name);
@@ -69,6 +70,7 @@ function normalize(d){const b=blankDB();d.settings=Object.assign(b.settings,d.se
   d.trash=Object.assign({orders:[],customers:[],items:[],costs:[]},d.trash||{});
   if(!d.settings.codes.costcat)d.settings.codes.costcat=defaultCodes().costcat;
   ['orders','customers','items','costs'].forEach(k=>{const del=d[k].filter(x=>x.deleted==='Y');if(del.length){d[k]=d[k].filter(x=>x.deleted!=='Y');d.trash[k].push(...del)}});
+  ensureReturnCode(d.settings.codes.status);
   BRAND_FIXED=unifyBrands(d);
   return d}
 /* 품목·수주에 적힌 브랜드를 공통코드의 대표 이름으로 맞춘다. 공통코드에 없는 브랜드는 지우지 않고 새 코드로 등록한다. */
@@ -102,6 +104,16 @@ function defaultCodes(){return{
 const stType=name=>(DB.settings.codes?.status||DEFAULT_STATUS).find(s=>s.name===name)?.type||'open';
 const ST=type=>(DB.settings.codes?.status||DEFAULT_STATUS).find(s=>s.type===type)?.name||'';
 const isCancel=o=>stType(o.status)==='cancel';
+/* 반품 = 취소 유형의 한 단계(ret 표시). 그래서 매출·이익·납기 경보·배송조회·고객용 사이트에서 취소처럼 빠진다. */
+function ensureReturnCode(list){
+  if(list.some(s=>s.ret))return;
+  const s=list.find(s=>s.name==='반품');
+  if(s){s.ret=true;s.type='cancel'}else list.push({...DEFAULT_STATUS.find(s=>s.ret)});
+}
+const retStatus=()=>(DB.settings.codes.status.find(s=>s.ret)||{}).name;
+const isReturn=o=>o.status===retStatus();
+/* 진행상황이 from에서 지금 값으로 바뀐 뒤 부른다. 반품이면 반품일과 되돌아갈 단계를 적고, 반품이 아니면 지운다. */
+function markReturn(o,from){if(!isReturn(o))delete o.ret;else if(!o.ret)o.ret={at:todayStr(),from:from&&from!==o.status?from:''}}
 function applyCodes(){
   const c=DB.settings.codes;
   const used=a=>a.filter(x=>x.use!==false);

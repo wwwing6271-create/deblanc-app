@@ -244,6 +244,7 @@ dl.detail dd{margin:0;font-size:14px;word-break:break-all}
 .code-grid td{padding:6px 8px}.code-grid th{cursor:default}
 .code-grid input:not([type=checkbox]),.code-grid select{width:100%;padding:6px 8px}
 .code-grid tr.off td{opacity:.5}
+.grid tr.off td{opacity:.5}
 button.icon{padding:4px 8px;min-width:28px;justify-content:center}
 button:disabled{opacity:.35;cursor:default}
 @media (max-width:900px){

@@ -6,6 +6,7 @@ function orderModal(id,presetCustomer){
   EDIT=o;
   const c=cust(o.customerId);
   openModal(`<h2>${id?'수주 상세 · '+esc(o.no):'수주 입력'} <button onclick="closeModal()">닫기</button></h2>
+  ${o.ret?`<div class="hint" style="margin:0 0 14px">${fmtDate(o.ret.at)}에 반품 처리한 수주예요. 매출과 이익에는 들어가지 않아요.</div>`:''}
   <div class="grid4">
     <label class="f">주문일<input type="date" id="oDate" value="${o.date}"></label>
     <label class="f">고객 (이름 입력 · 없으면 새로 등록)<input id="oCust" list="dlCust" value="${esc(c?.name||'')}" placeholder="고객 이름"><datalist id="dlCust">${DB.customers.map(c=>`<option value="${esc(c.name)}">${esc(c.phone||c.handle||'')}</option>`).join('')}</datalist></label>
@@ -27,7 +28,7 @@ function orderModal(id,presetCustomer){
     <label class="f">송장번호<input id="oInv" value="${esc(o.invoice||'')}"></label>
     <label class="f" style="grid-column:1/-1">메모<input id="oMemo" value="${esc(o.memo||'')}" placeholder="사이즈, 색상, 요청사항 등"></label>
   </div>
-  <div class="foot">${id?`<button onclick="histModal('${id}')">안내 이력</button>`:''}<button onclick="closeModal()">취소</button><button class="primary" onclick="saveOrder()">저장</button></div>`);
+  <div class="foot">${id?(isReturn(o)?`<button onclick="undoReturn('${id}')">반품 되돌리기</button>`:isCancel(o)?'':`<button class="danger" onclick="returnFromModal()">반품</button>`)+`<div class="grow"></div><button onclick="histModal('${id}')">안내 이력</button>`:''}<button onclick="closeModal()">취소</button><button class="primary" onclick="saveOrder()">저장</button></div>`);
   $('#oCust').addEventListener('change',()=>{const m=DB.customers.find(c=>c.name===$('#oCust').value.trim());if(m){$('#oPhone').value=m.phone||'';$('#oCustoms').value=m.customs||'';if(m.channel)$('#oChannel').value=m.channel}});
   renderLines();
 }
@@ -67,6 +68,7 @@ function saveOrder(){
   const old=DB.orders.find(x=>x.id===o.id);
   o.customerId=c.id;o.date=$('#oDate').value||todayStr();o.channel=$('#oChannel').value;o.status=$('#oStatus').value;o.promisedDate=$('#oProm').value;o.expectedDate=$('#oExp').value;o.pay=$('#oPay').value;o.ship=$('#oShip').value;o.courier=$('#oCourier').value;o.invoice=$('#oInv').value.trim();o.memo=$('#oMemo').value.trim();
   if(old&&(old.invoice||'')!==o.invoice){delete o.track;delete o.clear}else if(old&&old.courier!==o.courier)delete o.track; // 다른 송장의 내역이 남지 않게
+  markReturn(o,old?.status);
   let added=0;o.lines.forEach(l=>addCode('supplier',l.supplier));
   o.lines.forEach(l=>{l.name=l.name.trim();l.qty=num(l.qty)||1;l.cost=num(l.cost);l.price=num(l.price);
     let it=DB.items.find(x=>x.id===l.itemId)||DB.items.find(x=>x.name===l.name&&(x.brand||'')===l.brand);
@@ -77,3 +79,16 @@ function saveOrder(){
   if(o.invoice)setTimeout(()=>shipSync(),2500);
 }
 function delOrder(id){const o=DB.orders.find(x=>x.id===id);if(!o){toast('이미 삭제된 수주예요');return}if(!confirm(`${o.no} (${custName(o.customerId)}) 수주를 삭제할까요?\n삭제한 수주는 '삭제 여부 Y'로 조회해서 복원할 수 있어요.`))return;softDelete('orders',id);closeModal();save();render()}
+
+/* ---------- 반품: 확인 한 번으로 끝. 되돌리면 반품 전 단계로 돌아간다 ---------- */
+const askReturn=o=>confirm(`${o.no} (${custName(o.customerId)}) 수주를 반품 처리할까요?\n매출·이익에서 빠지고, 납기 경보와 배송조회에도 나오지 않아요.\n수주를 열어 언제든 되돌릴 수 있어요.`);
+function returnOrder(id){const o=DB.orders.find(x=>x.id===id);if(!o)return;
+  if(isCancel(o)){toast(isReturn(o)?'이미 반품 처리된 수주예요':'취소된 수주는 반품할 수 없어요');return}
+  if(!askReturn(o))return;
+  const from=o.status;o.status=retStatus();markReturn(o,from);save();render();toast('반품 처리했어요')}
+/* 수주 창에서는 고치던 내용(반품 사유 메모 등)까지 함께 저장한다 */
+function returnFromModal(){if(!askReturn(EDIT))return;$('#oStatus').value=retStatus();saveOrder()}
+function undoReturn(id){const o=DB.orders.find(x=>x.id===id);if(!o)return;
+  const to=STATUSES.includes(o.ret?.from)?o.ret.from:ST('delivered')||STATUSES[0];
+  if(!confirm(`반품을 되돌려 '${to}' 단계로 바꿀까요?\n매출과 이익에 다시 들어가요.`))return;
+  o.status=to;markReturn(o);save();closeModal();render();toast('반품을 되돌렸어요')}

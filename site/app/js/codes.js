@@ -39,7 +39,7 @@ function renameCode(k,from,to){
   const ALL=k=>[...DB[k],...DB.trash[k]];
   const set=(arr,f)=>arr.forEach(x=>{if(x[f]===from)x[f]=to});
   switch(k){
-    case'status':set(ALL('orders'),'status');ALL('orders').forEach(o=>(o.history||[]).forEach(h=>{if(h.status===from)h.status=to}));break;
+    case'status':set(ALL('orders'),'status');ALL('orders').forEach(o=>(o.history||[]).forEach(h=>{if(h.status===from)h.status=to}));ALL('orders').forEach(o=>{if(o.ret?.from===from)o.ret.from=to});break;
     case'pay':set(ALL('orders'),'pay');break;
     case'ship':set(ALL('orders'),'ship');break;
     case'costcat':set(ALL('costs'),'category');break;
@@ -91,7 +91,7 @@ function brandAlias(i,inp){
 function renderCodes(){
   const g=CODE_GROUPS.find(x=>x.k===CODE_TAB);const list=codeList(CODE_TAB);
   const extraHead=CODE_TAB==='status'?'<th style="width:150px">유형</th><th>고객 안내 문구용 설명</th>':CODE_TAB==='courier'?'<th style="width:90px">조회 코드</th><th>조회 주소</th>':CODE_TAB==='supplier'?'<th style="width:160px">연락처</th><th>메모</th>':CODE_TAB==='brand'?'<th>다른 표기 (쉼표로 구분)</th>':'';
-  const extraCells=(x,i)=>CODE_TAB==='status'?`<td><select onchange="codeSet(${i},'type',this.value)">${STATUS_TYPES.map(([v,l])=>`<option value="${v}" ${x.type===v?'selected':''}>${l}</option>`).join('')}</select></td><td><input value="${esc(x.desc||'')}" onchange="codeSet(${i},'desc',this.value)"></td>`
+  const extraCells=(x,i)=>CODE_TAB==='status'?`<td><select ${x.ret?'disabled title="반품 버튼이 쓰는 단계라 바꿀 수 없어요"':''} onchange="codeSet(${i},'type',this.value)">${STATUS_TYPES.map(([v,l])=>`<option value="${v}" ${x.type===v?'selected':''}>${l}</option>`).join('')}</select></td><td><input value="${esc(x.desc||'')}" onchange="codeSet(${i},'desc',this.value)"></td>`
     :CODE_TAB==='courier'?`<td><input value="${esc(x.code||'')}" onchange="codeSet(${i},'code',this.value)"></td><td><input value="${esc(x.url||'')}" onchange="codeSet(${i},'url',this.value)" placeholder="https://...{no}"></td>`
     :CODE_TAB==='supplier'?`<td><input value="${esc(x.contact||'')}" onchange="codeSet(${i},'contact',this.value)"></td><td><input value="${esc(x.memo||'')}" onchange="codeSet(${i},'memo',this.value)"></td>`
     :CODE_TAB==='brand'?`<td><input value="${esc(x.alias||'')}" onchange="brandAlias(${i},this)" placeholder="예: 디올, 크리스찬 디올"></td>`:'';
@@ -101,7 +101,7 @@ function renderCodes(){
     <div class="card">
       <div class="grid-bar"><b>${g.label}</b><div class="grow"></div><button class="sm primary" onclick="codeAdd()">+ 추가</button></div>
       <p class="small muted" style="margin:-6px 0 14px">${g.desc}</p>
-      ${CODE_TAB==='status'?`<p class="small muted" style="margin:-8px 0 14px">유형: <b>진행 중</b>·<b>발송 대기</b>는 납기 경보 대상, <b>발송 대기</b>는 배송조회의 발송 대기 목록에도 나와요. 송장을 넣으면 첫 번째 <b>발송 완료</b> 단계로, 배송조회에서 배송이 끝나면 첫 번째 <b>배송 완료</b> 단계로 바뀌어요. <b>취소</b>는 매출 집계에서 빠져요.</p>`:''}
+      ${CODE_TAB==='status'?`<p class="small muted" style="margin:-8px 0 14px">유형: <b>진행 중</b>·<b>발송 대기</b>는 납기 경보 대상, <b>발송 대기</b>는 배송조회의 발송 대기 목록에도 나와요. 송장을 넣으면 첫 번째 <b>발송 완료</b> 단계로, 배송조회에서 배송이 끝나면 첫 번째 <b>배송 완료</b> 단계로 바뀌어요. <b>취소·반품</b>은 매출 집계에서 빠져요.</p>`:''}
       <div class="grid-wrap"><table class="grid code-grid"><thead><tr><th style="width:70px">순서</th><th style="width:${CODE_TAB==='courier'?'150px':'200px'}">이름</th>${extraHead}<th style="width:130px" class="n">사용 건수</th><th style="width:80px">사용</th><th style="width:60px"></th></tr></thead><tbody>
       ${list.map((x,i)=>`<tr class="${x.use===false?'off':''}"><td class="nowrap"><button class="sm icon" onclick="codeMove(${i},-1)" ${i===0?'disabled':''} title="위로">↑</button><button class="sm icon" onclick="codeMove(${i},1)" ${i===list.length-1?'disabled':''} title="아래로">↓</button></td>
         <td><input value="${esc(x.name)}" onchange="codeRename(${i},this)"></td>${extraCells(x,i)}
@@ -138,6 +138,7 @@ function codeAdd(){
 function codeDel(i){
   const l=codeList(CODE_TAB),x=l[i],n=codeUsage(CODE_TAB,x.name);
   if(n){alert(`'${x.name}'은(는) 쓰고 있어서(${codeUsageText(CODE_TAB,x.name)}) 지울 수 없어요.${CODE_TAB==='status'?'':'\n대신 사용을 끄면 새로 입력할 때 목록에서 숨겨져요.'}`);return}
+  if(x.ret){alert('반품 버튼이 쓰는 단계라서 지울 수 없어요.');return}
   if(CODE_TAB==='status'&&['shipped','delivered','cancel'].includes(x.type)&&l.filter(y=>y.type===x.type).length===1){alert('이 유형의 마지막 단계라서 지울 수 없어요. 자동 처리(발송·배송 완료, 취소 집계)에 필요해요.');return}
   if(!confirm(`'${x.name}'을(를) 지울까요?`))return;
   l.splice(i,1);codesChanged();

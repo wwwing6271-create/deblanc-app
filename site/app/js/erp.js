@@ -33,8 +33,8 @@ function grid(id,cols,rows,opt={}){
   const g=GRIDS[id]=Object.assign(GRIDS[id]||{sort:opt.sort||null,dir:opt.dir||-1,sel:null},{cols,rows,opt});
   if(g.sort){const c=cols.find(c=>c.k===g.sort);if(c){const v=c.val||(r=>r[c.k]);rows.sort((a,b)=>{const x=v(a),y=v(b);return g.dir*(x>y?1:x<y?-1:0)})}}
   const head=cols.map(c=>`<th class="${c.n?'n':''}" style="${c.w?'width:'+c.w:''}" onclick="sortGrid('${id}','${c.k}')">${c.label}${g.sort===c.k?`<span class="arr">${g.dir<0?'▼':'▲'}</span>`:''}</th>`).join('');
-  const body=rows.map(r=>`<tr data-id="${esc(r.id)}" class="${g.sel===r.id?'sel':''}">${cols.map(c=>`<td class="${c.n?'n':''} ${c.cls||''}">${c.render?c.render(r):esc(r[c.k]??'')}</td>`).join('')}</tr>`).join('');
-  const sums=opt.sums?`<tfoot><tr>${cols.map((c,i)=>`<td class="${c.n?'n':''}">${i===0?'합계':(opt.sums[c.k]?opt.sums[c.k](rows):'')}</td>`).join('')}</tr></tfoot>`:'';
+  const body=rows.map(r=>`<tr data-id="${esc(r.id)}" class="${g.sel===r.id?'sel':''} ${opt.rowCls?opt.rowCls(r):''}">${cols.map(c=>`<td class="${c.n?'n':''} ${c.cls||''}">${c.render?c.render(r):esc(r[c.k]??'')}</td>`).join('')}</tr>`).join('');
+  const sums=opt.sums?`<tfoot><tr>${cols.map((c,i)=>`<td class="${c.n?'n':''}">${i===0?(opt.sumLabel||'합계'):(opt.sums[c.k]?opt.sums[c.k](rows):'')}</td>`).join('')}</tr></tfoot>`:'';
   return`<div class="grid-bar"><span class="cnt-label">조회 결과 <b>${rows.length.toLocaleString('ko-KR')}</b>건</span><span class="hint-dbl">${IS_TOUCH?'행을 누르면 상세 보기':'행을 더블클릭하면 상세 보기'}</span><div class="grow"></div>${opt.actions||''}<button class="sm" onclick="gridCSV('${id}')">엑셀(CSV)</button></div>
   <div class="grid-wrap">${rows.length?`<table class="grid" id="grid_${id}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${sums}</table>`:`<div class="empty">${opt.empty||'조건에 맞는 자료가 없습니다'}</div>`}</div>`;
 }
@@ -112,9 +112,9 @@ function renderOrders(){
   ];
   if(SO.del!=='N')cols.push(DEL_COL);
   screen('수주','검색조건을 넣고 조회하세요',searchPanel('orders',SO_FIELDS(),SO),
-    grid('orders',cols,rows,{sort:'date',dir:-1,open:id=>inTrash('orders',id)?trashModal('orders',id):orderModal(id),
-      actions:`<button class="sm primary" onclick="orderModal()">+ 수주 입력</button><button class="sm" onclick="const id=selected('orders','수주');if(id)orderModal(id)">상세</button><button class="sm danger" onclick="const id=selected('orders','수주');if(id)delOrder(id)">삭제</button>`,
-      sums:{_cost:r=>won(r.reduce((s,x)=>s+x._cost,0)),_sales:r=>won(r.reduce((s,x)=>s+x._sales,0)),_profit:r=>won(r.reduce((s,x)=>s+x._sales-x._cost,0)),_margin:r=>{const s=r.reduce((a,x)=>a+x._sales,0);return pct(s-r.reduce((a,x)=>a+x._cost,0),s)}},
+    grid('orders',cols,rows,{rowCls:r=>isCancel(r)?'off':'',sort:'date',dir:-1,open:id=>inTrash('orders',id)?trashModal('orders',id):orderModal(id),
+      actions:`<button class="sm primary" onclick="orderModal()">+ 수주 입력</button><button class="sm" onclick="const id=selected('orders','수주');if(id)orderModal(id)">상세</button><button class="sm" onclick="const id=selected('orders','수주');if(id)returnOrder(id)">반품</button><button class="sm danger" onclick="const id=selected('orders','수주');if(id)delOrder(id)">삭제</button>`,
+      sumLabel:rows.some(isCancel)?'합계 <span class="small muted">취소·반품 제외</span>':'',sums:Object.fromEntries(Object.entries({_cost:r=>won(r.reduce((s,x)=>s+x._cost,0)),_sales:r=>won(r.reduce((s,x)=>s+x._sales,0)),_profit:r=>won(r.reduce((s,x)=>s+x._sales-x._cost,0)),_margin:r=>{const s=r.reduce((a,x)=>a+x._sales,0);return pct(s-r.reduce((a,x)=>a+x._cost,0),s)}}).map(([k,f])=>[k,r=>f(r.filter(x=>!isCancel(x)))])),
       empty:DB.orders.length?'조건에 맞는 수주가 없습니다. 검색조건을 바꾸거나 [초기화]를 눌러보세요.':'아직 수주가 없습니다. [+ 수주 입력]으로 시작하세요.'}));
   bindGrid('orders');
 }
