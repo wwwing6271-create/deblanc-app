@@ -199,8 +199,6 @@ function renderItems(){
     {k:'pub',label:'고객 공개',render:r=>r.pub==='Y'?`<span class="badge b-good">공개</span>${r.photos?.length?'':' <span class="small muted">사진 없음</span>'}`:'<span class="small muted">비공개</span>',csvVal:r=>r.pub==='Y'?'공개':'비공개'},
     {k:'supplier',label:'공급처',cls:'small'},
     {k:'cost',label:'기본 원가',n:1,render:r=>won(r.cost)},
-    {k:'price',label:'기본 판매가',n:1,render:r=>won(r.price)},
-    {k:'_m',label:'기본 마진',n:1,val:r=>num(r.price)-num(r.cost),render:r=>`${won(num(r.price)-num(r.cost))} <span class="muted small">${pct(num(r.price)-num(r.cost),num(r.price))}</span>`,csvVal:r=>num(r.price)-num(r.cost)},
     {k:'qty',label:'판매 수량',n:1},
     {k:'sales',label:'누적 판매액',n:1,render:r=>won(r.sales)},
     {k:'_p',label:'누적 이익',n:1,val:r=>r.sales-r.soldCost,render:r=>won(r.sales-r.soldCost),csvVal:r=>r.sales-r.soldCost},
@@ -219,7 +217,7 @@ function itemDetail(id){
   const hist=[];DB.orders.forEach(o=>o.lines.forEach(l=>{if(l.itemId===id)hist.push({o,l})}));
   hist.sort((a,b)=>b.o.date.localeCompare(a.o.date));
   openModal(`<h2>품목 상세 · ${esc(itemLabel(i))} <button onclick="closeModal()">닫기</button></h2>
-  ${detailGrid([['브랜드',esc(i.brand)],['품목명',esc(i.name)],['분류',esc(i.category)],['공급처',esc(i.supplier)],['기본 원가',won(i.cost)],['기본 판매가',won(i.price)],['기본 마진',`${won(num(i.price)-num(i.cost))} (${pct(num(i.price)-num(i.cost),num(i.price))})`],['등록',[i.createdAt?fmtDate(i.createdAt):'',i.auto?'수주에서 자동 등록':'직접 등록'].filter(Boolean).join(' · ')],['메모',esc(i.memo)],['고객 공개',i.pub==='Y'?'공개':'비공개'],['예상 납기',esc(i.lead)],['고객용 설명',esc(i.pubDesc)]])}
+  ${detailGrid([['브랜드',esc(i.brand)],['품목명',esc(i.name)],['분류',esc(i.category)],['공급처',esc(i.supplier)],['기본 원가',won(i.cost)],['등록',[i.createdAt?fmtDate(i.createdAt):'',i.auto?'수주에서 자동 등록':'직접 등록'].filter(Boolean).join(' · ')],['메모',esc(i.memo)],['고객 공개',i.pub==='Y'?'공개':'비공개'],['예상 납기',esc(i.lead)],['고객용 설명',esc(i.pubDesc)]])}
   ${i.photos?.length?`<div class="photos">${i.photos.map(p=>`<div class="ph"><img src="${esc(photoUrl(p))}" alt="품목 사진"></div>`).join('')}</div>`:''}
   <div class="mini-kpis"><div><span>판매 수량</span><b>${st.qty}개</b></div><div><span>누적 판매액</span><b>${won(st.sales)}</b></div><div><span>누적 이익</span><b>${won(st.sales-st.cost)}</b></div><div><span>실제 평균 마진</span><b>${pct(st.sales-st.cost,st.sales)}</b></div></div>
   <h3>판매 내역 <span class="muted small">행을 ${IS_TOUCH?'누르면':'더블클릭하면'} 수주 상세</span></h3>

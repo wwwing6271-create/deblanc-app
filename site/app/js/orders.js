@@ -13,7 +13,7 @@ function orderModal(id,presetCustomer){
     <label class="f">연락처 (새 고객일 때)<input id="oPhone" value="${esc(c?.phone||'')}" placeholder="010-..."></label>
     <label class="f">판매 채널<select id="oChannel">${CHANNELS.map(s=>`<option ${o.channel===s?'selected':''}>${s}</option>`).join('')}</select></label>
   </div>
-  <h3 style="margin-top:16px">품목 <span class="muted small">— 등록된 품목은 이름을 고르면 원가·판매가가 자동으로 채워져요${DB.settings.autoRegister?', 새 품목은 저장할 때 품목에 자동 등록됩니다':''}</span></h3>
+  <h3 style="margin-top:16px">품목 <span class="muted small">— 등록된 품목은 이름을 고르면 원가가 자동으로 채워져요. 판매가는 주문마다 입력해 주세요${DB.settings.autoRegister?', 새 품목은 저장할 때 품목에 자동 등록됩니다':''}</span></h3>
   <div style="overflow-x:auto"><table class="lines"><thead><tr><th style="width:24%">품목명</th><th>브랜드</th><th style="width:60px">수량</th><th>원가(개당)</th><th>판매가(개당)</th><th>공급처(가져오는 분)</th><th class="n">이익</th><th></th></tr></thead><tbody id="oLines"></tbody></table></div>
   <button class="sm" onclick="addLine()" style="margin-top:6px">+ 품목 추가</button>
   <div class="sum" id="oSum"></div>
@@ -46,7 +46,7 @@ function renderLines(){
 }
 function lineSet(i,k,v){EDIT.lines[i][k]=(k==='cost'||k==='price')?(v===''?'':num(v)):v;if(k!=='name'&&k!=='brand'&&k!=='supplier'){const l=EDIT.lines[i],p=lineSales(l)-lineCost(l);$('#lp'+i).innerHTML=`<span class="${p<0?'neg':'pos'}">${won(p)}</span><div class="small muted">${pct(p,lineSales(l))}</div>`;updSum()}}
 function lineItemPick(i){const l=EDIT.lines[i];const it=DB.items.find(x=>x.name===l.name.trim()&&(!l.brand||x.brand===l.brand))||DB.items.find(x=>x.name===l.name.trim());
-  if(it){l.itemId=it.id;l.brand=it.brand||l.brand;if(l.cost===''||!l.cost)l.cost=num(it.cost);if(l.price===''||!l.price)l.price=num(it.price);if(!l.supplier)l.supplier=it.supplier||'';renderLines()}}
+  if(it){l.itemId=it.id;l.brand=it.brand||l.brand;if(l.cost===''||!l.cost)l.cost=num(it.cost);if(!l.supplier)l.supplier=it.supplier||'';renderLines()}}
 function addLine(){EDIT.lines.push({name:'',brand:'',qty:1,cost:'',price:'',supplier:''});renderLines()}
 function updSum(){const s=EDIT.lines.reduce((a,l)=>a+lineSales(l),0),c=EDIT.lines.reduce((a,l)=>a+lineCost(l),0);$('#oSum').innerHTML=`<span>원가 <b>${won(c)}</b></span><span>판매액 <b>${won(s)}</b></span><span>이익 <b class="${s-c<0?'neg':'pos'}">${won(s-c)}</b> (${pct(s-c,s)})</span>`}
 function saveOrder(){
@@ -75,7 +75,7 @@ function saveOrder(){
   let added=0;o.lines.forEach(l=>addCode('supplier',l.supplier));
   o.lines.forEach(l=>{l.name=l.name.trim();l.qty=num(l.qty)||1;l.cost=num(l.cost);l.price=num(l.price);
     let it=DB.items.find(x=>x.id===l.itemId)||DB.items.find(x=>x.name===l.name&&(x.brand||'')===l.brand);
-    if(!it&&DB.settings.autoRegister){it={id:uid(),name:l.name,brand:l.brand,category:'',cost:l.cost,price:l.price,supplier:l.supplier||'',memo:'',createdAt:todayStr(),auto:true};DB.items.push(it);added++}
+    if(!it&&DB.settings.autoRegister){it={id:uid(),name:l.name,brand:l.brand,category:'',cost:l.cost,supplier:l.supplier||'',memo:'',createdAt:todayStr(),auto:true};DB.items.push(it);added++}
     if(it)l.itemId=it.id});
   if(o.id){DB.orders[DB.orders.findIndex(x=>x.id===o.id)]=o}else{o.id=uid();o.no=nextOrderNo(o.date);DB.orders.push(o)}
   save();closeModal();toast('저장했어요'+(added?` · 새 품목 ${added}개 자동 등록`:''));render();

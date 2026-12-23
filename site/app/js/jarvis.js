@@ -40,8 +40,8 @@ function jvContext(){
     수주_참고:DB.orders.length>600?`최근 600건만 보냄(전체 ${DB.orders.length}건). 월별 합계는 월별손익을 쓸 것`:`전체 ${DB.orders.length}건`,
     고객_열:['번호','주채널','첫주문일','최근주문일','주문수','누적판매액'],
     고객:DB.customers.map(c=>{const os=DB.orders.filter(o=>o.customerId===c.id&&!isCancel(o)).map(o=>o.date).sort();return[m.toCode[c.id],c.channel||'',os[0]||'',os[os.length-1]||'',os.length,R(DB.orders.filter(o=>o.customerId===c.id&&!isCancel(o)).reduce((s,o)=>s+oSales(o),0))]}),
-    품목_열:['브랜드','품목명','분류','공급처','기본원가','기본판매가'],
-    품목:DB.items.map(i=>[i.brand||'',i.name,i.category||'',i.supplier||'',R(num(i.cost)),R(num(i.price))]),
+    품목_열:['브랜드','품목명','분류','공급처','기본원가'],
+    품목:DB.items.map(i=>[i.brand||'',i.name,i.category||'',i.supplier||'',R(num(i.cost))]),
     고정비_열:['이름','분류','금액','주기','시작월','끝월'],
     고정비:DB.costs.map(c=>[c.name,c.category,R(num(c.amount)),cycleName(c.cycle),c.from,c.cycle==='once'?c.from:(c.to||'계속')])
   };

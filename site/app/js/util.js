@@ -57,7 +57,7 @@ function trashModal(kind,id){
   const rows=kind==='orders'?[['주문번호',esc(x.no)],['주문일',fmtDate(x.date)],['고객',esc(custName(x.customerId))],['품목',esc(oItems(x))],['판매액',won(oSales(x))],['진행상황',esc(x.status)]]
     :kind==='customers'?[['이름',esc(x.name)],['연락처',esc(x.phone)],['통관부호',esc(x.customs)],['채널',esc(x.channel)],['SNS',esc(x.handle)],['메모',esc(x.memo)]]
     :kind==='costs'?[['이름',esc(x.name)],['분류',esc(x.category)],['금액',won(x.amount)],['주기',x.cycle==='once'?'한 번':'매월'],['기간',`${esc(x.from)} ~ ${esc(x.to||'계속')}`]]
-    :[['브랜드',esc(x.brand)],['품목명',esc(x.name)],['분류',esc(x.category)],['공급처',esc(x.supplier)],['기본 판매가',won(x.price)]];
+    :[['브랜드',esc(x.brand)],['품목명',esc(x.name)],['분류',esc(x.category)],['공급처',esc(x.supplier)]];
   openModal(`<h2>삭제된 ${KIND_NAME[kind]} <button onclick="closeModal()">닫기</button></h2>
   ${detailGrid([...rows,['삭제 여부','<span class="badge b-crit">Y</span>'],['삭제한 때',esc((x.deletedAt||'').replace('T',' ').slice(0,16))],['삭제한 사람',esc(x.deletedBy||'-')]])}
   <div class="hint">삭제된 자료는 대시보드·납기 EWS·집계에서 빠져요. 복원하면 다시 원래대로 쓰여요.</div>

@@ -32,7 +32,7 @@ function togglePub(id){const i=DB.items.find(x=>x.id===id);if(!i)return;
   if(i.pub==='Y')i.pub='N';else{i.pub='Y';i.pubAt=nowStamp()}
   save();toast(i.pub==='Y'?'고객용 사이트에 공개했어요':'고객용 사이트에서 숨겼어요');render()}
 function itemModal(id){
-  const i=id?DB.items.find(x=>x.id===id):{name:'',brand:'',category:'',cost:'',price:'',supplier:'',memo:''};
+  const i=id?DB.items.find(x=>x.id===id):{name:'',brand:'',category:'',cost:'',supplier:'',memo:''};
   ITEM_PHOTOS=[...(i.photos||[])];ITEM_NEW_ID=id||uid();
   openModal(`<h2>${id?'품목 수정':'품목 등록'} <button onclick="closeModal()">닫기</button></h2>
   <div class="grid3">
@@ -40,10 +40,9 @@ function itemModal(id){
    <label class="f">품목명<input id="iName" value="${esc(i.name)}"></label>
    <label class="f">분류<input id="iCat" list="dlCategories" value="${esc(i.category||'')}" placeholder="가방, 지갑, 신발..."></label>
    <label class="f">기본 원가<input id="iCost" inputmode="numeric" value="${i.cost===''?'':num(i.cost).toLocaleString('ko-KR')}"></label>
-   <label class="f">기본 판매가<input id="iPrice" inputmode="numeric" value="${i.price===''?'':num(i.price).toLocaleString('ko-KR')}"></label>
    <label class="f">공급처 (가져오는 분)<input id="iSup" list="dlSuppliers" value="${esc(i.supplier||'')}"></label>
    <label class="f" style="grid-column:span 3">메모<input id="iMemo" value="${esc(i.memo||'')}"></label>
-  </div><div class="hint">기본 원가·판매가는 수주 입력 때 자동으로 채워지는 값이에요. 실제 집계는 수주마다 입력한 금액으로 계산됩니다.</div>
+  </div><div class="hint">기본 원가는 수주 입력 때 자동으로 채워지는 값이에요. 판매가는 주문마다 수주에서 입력하고, 집계도 수주에 입력한 금액으로 계산됩니다.</div>
   <h3 style="margin-top:22px">고객용 사이트</h3>
   <label class="row"><input type="checkbox" id="iPub" ${i.pub==='Y'?'checked':''}> 고객에게 공개 (물품 찾기에 나와요)</label>
   <div class="grid3" style="margin-top:14px">
@@ -51,7 +50,7 @@ function itemModal(id){
    <label class="f" style="grid-column:span 2">고객용 설명<input id="iPubDesc" value="${esc(i.pubDesc||'')}" placeholder="색상, 소재, 크기 등" maxlength="300"></label>
   </div>
   <div class="photos" id="iPhotos"></div>
-  <div class="hint">원가, 판매가, 공급처, 메모는 고객용 사이트로 나가지 않아요. 가격은 '가격 문의'로 표시돼요.</div>
+  <div class="hint">원가, 공급처, 메모는 고객용 사이트로 나가지 않아요. 가격은 '가격 문의'로 표시돼요.</div>
   <div class="foot"><button onclick="closeModal()">취소</button><button class="primary" onclick="saveItem('${id||''}')">저장</button></div>`);
   renderPhotos();
 }
@@ -59,7 +58,7 @@ function saveItem(id){
   if(PHOTO_BUSY){alert('사진을 올리는 중이에요. 잠시 후 저장해 주세요.');return}
   const name=$('#iName').value.trim();if(!name){alert('품목명을 입력해주세요');return}
   const brand=askBrand($('#iBrand').value);if(brand===null)return;
-  const v={name,brand,category:$('#iCat').value.trim(),cost:num($('#iCost').value),price:num($('#iPrice').value),supplier:$('#iSup').value.trim(),memo:$('#iMemo').value.trim(),auto:false,
+  const v={name,brand,category:$('#iCat').value.trim(),cost:num($('#iCost').value),supplier:$('#iSup').value.trim(),memo:$('#iMemo').value.trim(),auto:false,
     pub:$('#iPub').checked?'Y':'N',lead:$('#iLead').value.trim(),pubDesc:$('#iPubDesc').value.trim(),photos:ITEM_PHOTOS};
   if(v.pub==='Y'&&DB.items.find(x=>x.id===id)?.pub!=='Y')v.pubAt=nowStamp();
   addCode('supplier',v.supplier);addCode('category',v.category);
