@@ -18,21 +18,22 @@ let CODE_TAB='status';
 const codeList=k=>DB.settings.codes[k];
 function codeNames(k,all){return(codeList(k)||[]).filter(x=>all||x.use!==false).map(x=>x.name)}
 function addCode(k,name){name=String(name||'').trim();if(!name)return;const l=codeList(k);if(!l.some(x=>x.name===name))l.push({name,use:true})}
-/* 각 코드가 몇 건에서 쓰이는지 */
-function codeUsage(k,name){
+/* 각 코드가 몇 건에서 쓰이는지: [종류, 건수] 목록. 한 주문에 같은 값이 여러 줄 있어도 주문은 1건으로 센다. */
+function codeUses(k,name){
+  const orders=f=>['주문',DB.orders.filter(o=>o[f]===name).length];
+  const lines=f=>['주문',DB.orders.filter(o=>o.lines.some(l=>l[f]===name)).length];
+  const items=f=>['품목',DB.items.filter(i=>i[f]===name).length];
   switch(k){
-    case'status':return DB.orders.filter(o=>o.status===name).length;
-    case'pay':return DB.orders.filter(o=>o.pay===name).length;
-    case'ship':return DB.orders.filter(o=>o.ship===name).length;
-    case'costcat':return DB.costs.filter(c=>c.category===name).length;
-    case'channel':return DB.orders.filter(o=>o.channel===name).length+DB.customers.filter(c=>c.channel===name).length;
-    case'category':return DB.items.filter(i=>i.category===name).length;
-    case'supplier':return DB.items.filter(i=>i.supplier===name).length+DB.orders.reduce((n,o)=>n+o.lines.filter(l=>l.supplier===name).length,0);
-    case'brand':return DB.items.filter(i=>i.brand===name).length+DB.orders.reduce((n,o)=>n+o.lines.filter(l=>l.brand===name).length,0);
-    case'courier':return DB.orders.filter(o=>o.courier===name).length;
+    case'status':case'pay':case'ship':case'courier':return[orders(k)];
+    case'costcat':return[['고정비',DB.costs.filter(c=>c.category===name).length]];
+    case'channel':return[orders('channel'),['고객',DB.customers.filter(c=>c.channel===name).length]];
+    case'category':return[items('category')];
+    case'supplier':case'brand':return[items(k),lines(k)];
   }
-  return 0;
+  return[];
 }
+const codeUsage=(k,name)=>codeUses(k,name).reduce((n,[,c])=>n+c,0);
+const codeUsageText=(k,name)=>codeUses(k,name).map(([l,c])=>`${l} ${c}`).join(' · ');
 function renameCode(k,from,to){
   if(from===to)return;
   const ALL=k=>[...DB[k],...DB.trash[k]];
@@ -68,12 +69,12 @@ function brandMerge(from,to){
   const l=codeList('brand');l.splice(l.indexOf(from),1);
   brandSetAliases(to,[...brandAliases(to),from.name,...brandAliases(from)]);
 }
-const brandMergeOk=(from,to)=>confirm(`'${from.name}'을(를) '${to.name}'(으)로 합칠까요?\n이미 입력된 자료 ${codeUsage('brand',from.name)}건의 브랜드가 '${to.name}'(으)로 바뀌고, 앞으로 '${from.name}'(으)로 입력해도 '${to.name}'(으)로 저장돼요.`);
+const brandMergeOk=(from,to)=>confirm(`'${from.name}'을(를) '${to.name}'(으)로 합칠까요?\n이미 입력된 자료(${codeUsageText('brand',from.name)})의 브랜드가 '${to.name}'(으)로 바뀌고, 앞으로 '${from.name}'(으)로 입력해도 '${to.name}'(으)로 저장돼요.`);
 function brandRename(x,to,inp){
   const other=brandFind(to,brandIndex(codeList('brand').filter(b=>b!==x)));
   if(other){if(!brandMergeOk(x,other)){inp.value=x.name;return}brandMerge(x,other);codesChanged();toast('합쳤어요');return}
   const n=codeUsage('brand',x.name),from=x.name;
-  if(n&&!confirm(`'${from}'을(를) '${to}'(으)로 바꿀까요?\n이미 입력된 자료 ${n}건의 값도 함께 바뀌어요.`)){inp.value=from;return}
+  if(n&&!confirm(`'${from}'을(를) '${to}'(으)로 바꿀까요?\n이미 입력된 자료(${codeUsageText('brand',from)})의 값도 함께 바뀌어요.`)){inp.value=from;return}
   renameCode('brand',from,to);x.name=to;brandSetAliases(x,[...brandAliases(x),from]);codesChanged();toast('바꿨어요');
 }
 function brandAlias(i,inp){
@@ -101,10 +102,10 @@ function renderCodes(){
       <div class="grid-bar"><b>${g.label}</b><div class="grow"></div><button class="sm primary" onclick="codeAdd()">+ 추가</button></div>
       <p class="small muted" style="margin:-6px 0 14px">${g.desc}</p>
       ${CODE_TAB==='status'?`<p class="small muted" style="margin:-8px 0 14px">유형: <b>진행 중</b>·<b>발송 대기</b>는 납기 경보 대상, <b>발송 대기</b>는 배송조회의 발송 대기 목록에도 나와요. 송장을 넣으면 첫 번째 <b>발송 완료</b> 단계로, 배송조회에서 배송이 끝나면 첫 번째 <b>배송 완료</b> 단계로 바뀌어요. <b>취소</b>는 매출 집계에서 빠져요.</p>`:''}
-      <div class="grid-wrap"><table class="grid code-grid"><thead><tr><th style="width:70px">순서</th><th style="width:${CODE_TAB==='courier'?'150px':'200px'}">이름</th>${extraHead}<th style="width:80px" class="n">사용 건수</th><th style="width:80px">사용</th><th style="width:60px"></th></tr></thead><tbody>
+      <div class="grid-wrap"><table class="grid code-grid"><thead><tr><th style="width:70px">순서</th><th style="width:${CODE_TAB==='courier'?'150px':'200px'}">이름</th>${extraHead}<th style="width:130px" class="n">사용 건수</th><th style="width:80px">사용</th><th style="width:60px"></th></tr></thead><tbody>
       ${list.map((x,i)=>`<tr class="${x.use===false?'off':''}"><td class="nowrap"><button class="sm icon" onclick="codeMove(${i},-1)" ${i===0?'disabled':''} title="위로">↑</button><button class="sm icon" onclick="codeMove(${i},1)" ${i===list.length-1?'disabled':''} title="아래로">↓</button></td>
         <td><input value="${esc(x.name)}" onchange="codeRename(${i},this)"></td>${extraCells(x,i)}
-        <td class="n">${codeUsage(CODE_TAB,x.name)}</td>
+        <td class="n nowrap">${codeUsageText(CODE_TAB,x.name)}</td>
         <td>${CODE_TAB==='status'?'<span class="muted small">항상</span>':`<label class="row"><input type="checkbox" ${x.use!==false?'checked':''} onchange="codeSet(${i},'use',this.checked)"></label>`}</td>
         <td><button class="sm danger icon" onclick="codeDel(${i})" title="삭제">×</button></td></tr>`).join('')||`<tr><td colspan="8" class="empty">등록된 코드가 없습니다</td></tr>`}
       </tbody></table></div>
@@ -120,7 +121,7 @@ function codeRename(i,inp){
   if(CODE_TAB==='brand')return brandRename(x,to,inp);
   if(l.some((y,j)=>j!==i&&y.name===to)){toast('같은 이름이 이미 있어요');inp.value=x.name;return}
   const n=codeUsage(CODE_TAB,x.name);
-  if(n&&!confirm(`'${x.name}'을(를) '${to}'(으)로 바꿀까요?\n이미 입력된 자료 ${n}건의 값도 함께 바뀌어요.`)){inp.value=x.name;return}
+  if(n&&!confirm(`'${x.name}'을(를) '${to}'(으)로 바꿀까요?\n이미 입력된 자료(${codeUsageText(CODE_TAB,x.name)})의 값도 함께 바뀌어요.`)){inp.value=x.name;return}
   renameCode(CODE_TAB,x.name,to);x.name=to;codesChanged();toast('바꿨어요');
 }
 function codeMove(i,d){const l=codeList(CODE_TAB);const j=i+d;if(j<0||j>=l.length)return;[l[i],l[j]]=[l[j],l[i]];codesChanged()}
@@ -136,7 +137,7 @@ function codeAdd(){
 }
 function codeDel(i){
   const l=codeList(CODE_TAB),x=l[i],n=codeUsage(CODE_TAB,x.name);
-  if(n){alert(`'${x.name}'은(는) ${n}건에서 쓰고 있어서 지울 수 없어요.${CODE_TAB==='status'?'':'\n대신 사용을 끄면 새로 입력할 때 목록에서 숨겨져요.'}`);return}
+  if(n){alert(`'${x.name}'은(는) 쓰고 있어서(${codeUsageText(CODE_TAB,x.name)}) 지울 수 없어요.${CODE_TAB==='status'?'':'\n대신 사용을 끄면 새로 입력할 때 목록에서 숨겨져요.'}`);return}
   if(CODE_TAB==='status'&&['shipped','delivered','cancel'].includes(x.type)&&l.filter(y=>y.type===x.type).length===1){alert('이 유형의 마지막 단계라서 지울 수 없어요. 자동 처리(발송·배송 완료, 취소 집계)에 필요해요.');return}
   if(!confirm(`'${x.name}'을(를) 지울까요?`))return;
   l.splice(i,1);codesChanged();
