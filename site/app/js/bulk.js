@@ -1,0 +1,134 @@
+/* ================= 품목 폴더째 등록 =================
+   PC에서 '상품마다 폴더 하나'로 정리한 폴더를 통째로 골라 한 번에 등록한다. 폴더 이름이 품목명이 된다.
+   - 사진을 모두 올린 뒤 마지막에 한 번만 저장한다. 올리는 사이 다른 기기에서 바뀐 내용은 먼저 받아서 합친다.
+   - 못 올린 상품은 목록에 남아 다시 시도할 수 있고, 이미 있는 품목은 처음에 선택이 꺼져 있다.
+*/
+let BULK=null,BULK_BUSY=false;
+const BULK_IMG=/\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i;
+const nfc=s=>String(s??'').normalize('NFC').trim(); // 맥에서 만든 폴더 이름은 한글 자모가 풀려 있다
+const blankBulk=()=>({rows:[],loose:0,common:{category:'',supplier:'',lead:'',pub:false},msg:''});
+
+/* 고른 폴더의 파일 목록 → 상품별 묶음. 사진이 바로 들어 있는 가장 바깥 폴더가 상품 하나이고, 그 안쪽 폴더의 사진도 같은 상품으로 본다. */
+function bulkGroups(files){
+  const pics=[...files].map(f=>({f,dir:(f.webkitRelativePath||f.name).split('/').slice(0,-1).map(nfc)}))
+    .filter(x=>BULK_IMG.test(x.f.name)&&!x.f.name.startsWith('.')&&!x.dir.some(d=>d.startsWith('.')||d==='__MACOSX'));
+  const holds=new Set(pics.map(x=>x.dir.join('/'))),only1=pics.every(x=>x.dir.length<=1),m=new Map();let loose=0;
+  for(const{f,dir}of pics){
+    let n=only1?1:2;while(n<dir.length&&!holds.has(dir.slice(0,n).join('/')))n++;
+    if(dir.length<n){loose++;continue} // 상품 폴더에 넣지 않은 사진
+    const key=dir.slice(0,n).join('/');
+    if(!m.has(key))m.set(key,{name:dir[n-1],parent:dir[n-2]||'',files:[]});
+    m.get(key).files.push(f);
+  }
+  const by=(a,b)=>a.localeCompare(b,'ko',{numeric:true});
+  const depth=f=>f.webkitRelativePath.split('/').length; // 상품 폴더에 바로 넣은 사진이 안쪽 폴더의 사진보다 앞
+  const list=[...m.values()].sort((a,b)=>by(a.parent,b.parent)||by(a.name,b.name));
+  list.forEach(g=>g.files.sort((a,b)=>depth(a)-depth(b)||by(a.webkitRelativePath||a.name,b.webkitRelativePath||b.name)));
+  return{list,loose};
+}
+const bulkSame=r=>DB.items.some(i=>lc(nfc(i.name))===lc(nfc(r.name))&&(!r.brand||!i.brand||brandName(i.brand)===brandName(r.brand)));
+function bulkPick(files){
+  const{list,loose}=bulkGroups(files),b=BULK;
+  b.loose=loose;b.msg=list.length?'':'이 폴더에서 상품 사진을 찾지 못했어요. 상품마다 폴더를 만들어 사진을 넣었는지 확인해 주세요.';
+  b.rows=list.map(g=>{const r={id:uid(),name:g.name,brand:brandCode(g.parent)?.name||'',files:g.files,thumb:null,err:''};r.on=!bulkSame(r);return r});
+  renderBulk();bulkThumbs(b);
+}
+/* 대표 사진을 작게 그려 보여준다. 사이트 보안 규칙이 blob: 그림을 막으므로 data: 로 만든다. */
+async function bulkThumbs(b){
+  for(const r of [...b.rows]){
+    if(BULK!==b||!b.rows.includes(r))continue;
+    try{r.thumb=(await shrinkPhoto(r.files[0],112)).toDataURL('image/jpeg',.7)}catch(e){r.thumb=''}
+    const el=$('#blkT_'+r.id);if(el)el.innerHTML=bulkThumb(r);
+  }
+}
+const bulkThumb=r=>r.thumb?`<img src="${r.thumb}" alt="">`:`<span class="small muted">${r.thumb===''?'열 수 없는 사진':'...'}</span>`;
+
+function bulkModal(){if(!BULK_BUSY&&!BULK?.rows.some(r=>r.err))BULK=blankBulk();openModal('<div id="blk"></div>');$('#modal').classList.add('wide');renderBulk()}
+const bulkRow=id=>BULK.rows.find(r=>r.id===id);
+/* 고친 줄과 버튼만 새로 쓴다. 표를 다시 그리면 다음 칸으로 옮기던 커서나 [등록] 클릭이 사라진다. */
+function bulkSet(id,k,v,inp){
+  const r=bulkRow(id);r[k]=v=k==='brand'?brandName(v):v;if(k!=='on')inp.value=v;
+  $('#blkN_'+id).innerHTML=bulkNote(r);inp.closest('tr').classList.toggle('off',!r.on);
+  const n=bulkCount(),go=$('#blkGo');go.textContent=`${n}개 상품 등록`;go.disabled=!n;$('#blkAll').checked=n===BULK.rows.length;
+}
+const bulkCount=()=>BULK.rows.filter(r=>r.on).length;
+const bulkNote=r=>[r.err?`<span class="neg">${esc(r.err)}</span>`:'',bulkSame(r)?'<span class="badge b-warn">이미 있는 품목</span>':'',r.files.length>PHOTO_MAX?`<span class="small muted">앞의 ${PHOTO_MAX}장만 올려요</span>`:''].filter(Boolean).join(' ');
+function bulkAll(on){BULK.rows.forEach(r=>r.on=on);renderBulk()}
+function renderBulk(){
+  const el=$('#blk');if(!el)return;
+  const b=BULK,dis=BULK_BUSY?'disabled':'',n=bulkCount(),c=b.common;
+  el.innerHTML=`<h2>폴더째 등록 <button onclick="closeModal()">닫기</button></h2>
+  ${b.rows.length?'':`<p style="margin-top:0">상품마다 폴더를 하나씩 만들어 사진을 넣고, 그 폴더들이 들어 있는 바깥 폴더를 골라 주세요. 폴더 이름이 품목명이 돼요.</p>
+  <pre class="blk-tree">내 상품 사진              ← 이 폴더를 고르기
+  ├ 흰색 반팔 티셔츠      ← 폴더 이름 = 품목명
+  │   ├ 1.jpg
+  │   └ 2.jpg
+  └ 검정 후드 집업
+      └ 1.jpg</pre>
+  <div class="hint">사진은 상품마다 ${PHOTO_MAX}장까지, 파일 이름 순서로 올라가고 첫 장이 대표 사진이 돼요. 브랜드 이름 폴더 안에 상품 폴더를 넣으면 브랜드도 채워져요.</div>`}
+  ${b.msg?`<p class="${b.msgOk?'pos':'neg'}">${esc(b.msg)}</p>`:''}
+  ${b.rows.length?`<div class="grid4">
+   <label class="f">분류 (모두에 적용)<input list="dlCategories" value="${esc(c.category)}" placeholder="의류, 가방..." onchange="BULK.common.category=this.value.trim()" ${dis}></label>
+   <label class="f">공급처 (모두에 적용)<input list="dlSuppliers" value="${esc(c.supplier)}" onchange="BULK.common.supplier=this.value.trim()" ${dis}></label>
+   <label class="f">예상 납기 (고객에게 보임)<input value="${esc(c.lead)}" placeholder="예: 2~3주" maxlength="30" onchange="BULK.common.lead=this.value.trim()" ${dis}></label>
+   <label class="row" style="align-self:end;min-height:38px"><input type="checkbox" ${c.pub?'checked':''} onchange="BULK.common.pub=this.checked" ${dis}> 고객에게 바로 공개</label>
+  </div>
+  ${b.loose?`<div class="hint">상품 폴더에 들어 있지 않은 사진 ${b.loose}장은 뺐어요.</div>`:''}
+  <div class="grid-wrap" style="margin-top:18px"><table class="grid blk-grid"><thead><tr><th style="width:44px"><input type="checkbox" id="blkAll" aria-label="모두 선택" ${n===b.rows.length?'checked':''} onchange="bulkAll(this.checked)" ${dis}></th><th style="width:80px">대표 사진</th><th style="width:190px">브랜드</th><th>품목명</th><th class="n" style="width:70px">사진</th><th style="width:230px">확인할 점</th></tr></thead><tbody>
+  ${b.rows.map(r=>`<tr class="${r.on?'':'off'}"><td><input type="checkbox" aria-label="${esc(r.name)} 등록" ${r.on?'checked':''} onchange="bulkSet('${r.id}','on',this.checked,this)" ${dis}></td>
+    <td><div class="blk-th" id="blkT_${r.id}">${bulkThumb(r)}</div></td>
+    <td><input list="dlBrands" aria-label="브랜드" value="${esc(r.brand)}" placeholder="비워도 돼요" onchange="bulkSet('${r.id}','brand',this.value,this)" ${dis}></td>
+    <td><input aria-label="품목명" value="${esc(r.name)}" onchange="bulkSet('${r.id}','name',this.value.trim(),this)" ${dis}></td>
+    <td class="n">${r.files.length}장</td><td id="blkN_${r.id}">${bulkNote(r)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="hint">기본 원가와 메모는 등록한 뒤 품목마다 넣을 수 있어요.</div>`:''}
+  <div class="foot"><span class="muted" id="blkProg" role="status">${esc(BULK_BUSY?b.prog||'':'')}</span><div class="grow"></div>
+   <label class="btn" ${BULK_BUSY?'hidden':''}>${b.rows.length?'다른 폴더 고르기':'폴더 고르기'}<input type="file" id="blkFile" webkitdirectory multiple style="display:none" onchange="bulkPick(this.files)"></label>
+   ${b.rows.length?`<button class="primary" id="blkGo" onclick="bulkSave()" ${BULK_BUSY||!n?'disabled':''}>${BULK_BUSY?'올리는 중...':`${n}개 상품 등록`}</button>`:''}</div>`;
+}
+function bulkProg(t){BULK.prog=t;const el=$('#blkProg');if(el)el.textContent=t}
+
+async function bulkSave(){
+  if(BULK_BUSY)return;
+  const b=BULK,todo=b.rows.filter(r=>r.on);if(!todo.length)return;
+  if(todo.some(r=>!r.name)){alert('품목명이 비어 있는 상품이 있어요. 이름을 적거나 선택을 꺼 주세요.');return}
+  const same=todo.filter(bulkSame).length;
+  if(same&&!confirm(`이미 있는 품목과 이름이 같은 상품이 ${same}개 있어요. 새 품목으로 또 등록할까요?`))return;
+  for(const v of new Set(todo.map(r=>r.brand))){const name=askBrand(v);if(name===null)return;todo.forEach(r=>{if(r.brand===v)r.brand=name})}
+  BULK_BUSY=true;b.msg='';b.msgOk=false;b.rows.forEach(r=>r.err='');bulkProg('');renderBulk();
+  const c={...b.common},done=[];let stop='',skipped=0;
+  try{
+    for(const[i,r]of todo.entries()){
+      const photos=[];let bad=0;
+      for(const f of r.files.slice(0,PHOTO_MAX)){
+        bulkProg(`${todo.length}개 중 ${i+1}번째 올리는 중 · ${r.name}`);
+        const p=await putPhoto(r.id,f);
+        if(p.path)photos.push(p.path);else if(p.bad)bad++;else{stop=p.error;break}
+      }
+      if(stop){r.err='아직 올리지 못했어요';break}
+      if(!photos.length){r.err='사진을 열 수 없어요. JPG나 PNG로 바꿔 주세요.';continue}
+      skipped+=bad;
+      done.push({r,item:{id:r.id,createdAt:todayStr(),name:r.name,brand:r.brand,category:c.category,cost:0,supplier:c.supplier,memo:'',auto:false,pub:c.pub?'Y':'N',lead:c.lead,pubDesc:'',photos,...(c.pub?{pubAt:nowStamp()}:{})}});
+    }
+    if(done.length){
+      await bulkFresh();
+      done.forEach(({item})=>{if(item.brand&&!brandCode(item.brand))codeList('brand').push({name:item.brand,alias:'',use:true});DB.items.push(item)});
+      addCode('supplier',c.supplier);addCode('category',c.category);save();
+    }
+  }catch(e){stop=stop||e.message}
+  finally{BULK_BUSY=false}
+  const ids=new Set(done.filter(d=>DB.items.includes(d.item)).map(d=>d.r));b.rows=b.rows.filter(r=>!ids.has(r));
+  const left=b.rows.filter(r=>r.err).length;
+  const text=[ids.size?`${ids.size}개 상품을 등록했어요.`:'',skipped?`열 수 없는 사진 ${skipped}장은 뺐어요.`:'',stop?`사진을 올리지 못해 멈췄어요(${stop}). 남은 상품은 다시 등록을 눌러 주세요.`:left?`${left}개는 사진을 열 수 없어 남겨 두었어요.`:''].filter(Boolean).join(' ');
+  if(!stop&&!left&&!skipped){if($('#blk'))closeModal();toast(text)}
+  else{b.msg=text;b.msgOk=!stop&&!left;if($('#blk')&&$('#modalBg').classList.contains('on'))renderBulk();else alert(text)}
+  render();
+}
+/* 사진을 올리는 몇 분 사이 다른 기기에서 저장했으면, 저장이 부딪혀 방금 올린 상품이 사라지지 않게 먼저 받아 온다. */
+async function bulkFresh(){
+  if(PREVIEW)return;
+  for(let i=0;i<40&&(CLOUD.pending||CLOUD.saving);i++)await new Promise(r=>setTimeout(r,250));
+  if(CLOUD.pending||CLOUD.saving)return;
+  const{data}=await SB.from('app_data').select('version').eq('id','main').maybeSingle();
+  if(data&&data.version!==CLOUD.version)await fetchData();
+}
+window.addEventListener('beforeunload',e=>{if(BULK_BUSY){e.preventDefault();e.returnValue=''}});

@@ -486,6 +486,15 @@ body.jv-open .jv-panel{transform:none}
 .photos .ph img{display:block;width:120px;height:120px;object-fit:cover;border:1px solid var(--line);margin-bottom:6px}
 .photos .ph .row{gap:6px;justify-content:space-between;min-height:28px}
 
+/* 폴더째 등록 */
+.blk-tree{margin:14px 0;padding:16px 20px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius);font-family:var(--sans);font-size:13px;line-height:1.8;overflow-x:auto}
+.blk-grid{min-width:760px}
+.blk-grid td{padding:8px 10px}
+.blk-grid td input:not([type=checkbox]){width:100%}
+.blk-th{width:56px;height:56px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.3;white-space:normal;word-break:keep-all;background:var(--surface-2);border:1px solid var(--line)}
+.blk-th img{width:100%;height:100%;object-fit:cover}
+.btn[hidden]{display:none}
+
 /* ---------- 고객용 사이트 바로가기 ---------- */
 .shop-link{display:flex;justify-content:space-between;align-items:center;margin-top:20px;padding:10px 14px;border:1px solid var(--gold);border-radius:var(--radius);font-size:13px;font-weight:600;text-decoration:none;color:var(--text);background:var(--gold-soft)}
 .shop-link:hover{background:var(--text);border-color:var(--text);color:#fff}

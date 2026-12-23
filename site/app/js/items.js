@@ -9,22 +9,28 @@ function renderPhotos(){
     <div class="row">${i?`<button class="sm" onclick="ITEM_PHOTOS.unshift(ITEM_PHOTOS.splice(${i},1)[0]);renderPhotos()">대표로</button>`:'<span class="small muted">대표 사진</span>'}<button class="sm danger" onclick="ITEM_PHOTOS.splice(${i},1);renderPhotos()">빼기</button></div></div>`).join('')
     +(ITEM_PHOTOS.length<PHOTO_MAX?`<label class="btn">${PHOTO_BUSY?'올리는 중...':'+ 사진 추가'}<input type="file" id="iFile" accept="image/*" multiple style="display:none" onchange="addPhotos(this.files)" ${PHOTO_BUSY?'disabled':''}></label>`:'');
 }
-async function shrinkPhoto(f){
-  const b=await createImageBitmap(f);const k=Math.min(1,1200/Math.max(b.width,b.height));
+async function shrinkPhoto(f,max=1200){
+  const b=await createImageBitmap(f);const k=Math.min(1,max/Math.max(b.width,b.height));
   const c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
   const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);
   return c; // 새로 그리면서 촬영 위치 같은 사진 속 정보도 함께 빠진다
+}
+/* 사진 한 장을 줄여서 올린다. 결과: {path} 올림 / {bad} 열 수 없는 사진 / {error} 올리기 실패 */
+async function putPhoto(id,f){
+  let c;try{c=await shrinkPhoto(f)}catch(e){return{bad:true}}
+  if(PREVIEW)return{path:c.toDataURL('image/jpeg',.85)};
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));const path=`${id}/${uid()}.jpg`;
+  const{error}=await SB.storage.from('item-photos').upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000'});
+  return error?{error:error.message}:{path};
 }
 async function addPhotos(files){
   const list=ITEM_PHOTOS,id=ITEM_NEW_ID; // 올리는 사이 다른 품목 창을 열어도 섞이지 않게
   PHOTO_BUSY=1;const picked=[...files].slice(0,PHOTO_MAX-list.length);renderPhotos();
   for(const f of picked){
-    let c;try{c=await shrinkPhoto(f)}catch(e){alert(`${f.name}: 이 사진 형식은 열 수 없어요. JPG나 PNG로 올려주세요.`);continue}
-    if(PREVIEW){list.push(c.toDataURL('image/jpeg',.85));continue}
-    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));const path=`${id}/${uid()}.jpg`;
-    const{error}=await SB.storage.from('item-photos').upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000'});
-    if(error){alert('사진을 올리지 못했어요: '+error.message);break}
-    list.push(path);
+    const p=await putPhoto(id,f);
+    if(p.bad){alert(`${f.name}: 이 사진 형식은 열 수 없어요. JPG나 PNG로 올려주세요.`);continue}
+    if(p.error){alert('사진을 올리지 못했어요: '+p.error);break}
+    list.push(p.path);
   }
   PHOTO_BUSY=0;renderPhotos();
 }
