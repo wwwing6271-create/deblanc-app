@@ -2,5 +2,5 @@
 [build]
   publish = "site"
   # shop 폴더가 바뀌지 않은 푸시는 건너뛰어 크레딧을 아낀다
-  # (첫 배포에서는 두 값이 같을 수 있어, 그때는 건너뛰지 않고 배포한다)
-  ignore = "test \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+  # (첫 배포에서는 이전 배포 값이 비어 있거나 같을 수 있어, 그때는 건너뛰지 않고 배포한다)
+  ignore = "test -n \"$CACHED_COMMIT_REF\" && test \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
