@@ -5,8 +5,9 @@
 */
 let BULK=null,BULK_BUSY=false;
 const BULK_IMG=/\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i;
+const BULK_KEYS=['brand','category','supplier','lead','pub']; // 위쪽 칸에서 한꺼번에 넣는 값
 const nfc=s=>String(s??'').normalize('NFC').trim(); // 맥에서 만든 폴더 이름은 한글 자모가 풀려 있다
-const blankBulk=()=>({rows:[],loose:0,common:{category:'',supplier:'',lead:'',pub:false},msg:''});
+const blankBulk=()=>({rows:[],loose:0,common:{brand:'',category:'',supplier:'',lead:'',pub:false},msg:''});
 
 /* 고른 폴더의 파일 목록 → 상품별 묶음. 사진이 바로 들어 있는 가장 바깥 폴더가 상품 하나이고, 그 안쪽 폴더의 사진도 같은 상품으로 본다. */
 function bulkGroups(files){
@@ -30,7 +31,7 @@ const bulkSame=r=>DB.items.some(i=>lc(nfc(i.name))===lc(nfc(r.name))&&(!r.brand|
 function bulkPick(files){
   const{list,loose}=bulkGroups(files),b=BULK;
   b.loose=loose;b.msg=list.length?'':'이 폴더에서 상품 사진을 찾지 못했어요. 상품마다 폴더를 만들어 사진을 넣었는지 확인해 주세요.';
-  b.rows=list.map(g=>{const r={id:uid(),name:g.name,brand:brandCode(g.parent)?.name||'',files:g.files,thumb:null,err:''};r.on=!bulkSame(r);return r});
+  b.rows=list.map(g=>{const r={id:uid(),name:g.name,brand:brandCode(g.parent)?.name||'',category:'',supplier:'',lead:'',pub:false,files:g.files,thumb:null,err:''};r.on=!bulkSame(r);if(r.on)bulkFill(r);return r});
   renderBulk();bulkThumbs(b);
 }
 /* 대표 사진을 작게 그려 보여준다. 사이트 보안 규칙이 blob: 그림을 막으므로 data: 로 만든다. */
@@ -45,18 +46,34 @@ const bulkThumb=r=>r.thumb?`<img src="${r.thumb}" alt="">`:`<span class="small m
 
 function bulkModal(){if(!BULK_BUSY&&!BULK?.rows.some(r=>r.err))BULK=blankBulk();openModal('<div id="blk"></div>');$('#modal').classList.add('wide');renderBulk()}
 const bulkRow=id=>BULK.rows.find(r=>r.id===id);
+const bulkVal=(k,v)=>k==='brand'?brandName(v):typeof v==='string'?v.trim():v;
+/* 비어 있는 칸만 위쪽 값으로 채운다 (폴더에서 읽은 브랜드나 직접 고친 값은 그대로) */
+function bulkFill(r){BULK_KEYS.forEach(k=>{if(!r[k])r[k]=BULK.common[k]})}
+/* 위쪽 칸을 고치면 선택한 상품 모두에 넣는다. 선택을 바꿔 가며 묶음마다 다른 값을 넣을 수도 있다. */
+function bulkCommon(k,v,inp){
+  BULK.common[k]=v=bulkVal(k,v);if(k!=='pub')inp.value=v;
+  BULK.rows.filter(r=>r.on).forEach(r=>{r[k]=v;bulkSync(r)});
+}
 /* 고친 줄과 버튼만 새로 쓴다. 표를 다시 그리면 다음 칸으로 옮기던 커서나 [등록] 클릭이 사라진다. */
-function bulkSet(id,k,v,inp){
-  const r=bulkRow(id);r[k]=v=k==='brand'?brandName(v):v;if(k!=='on')inp.value=v;
-  $('#blkN_'+id).innerHTML=bulkNote(r);inp.closest('tr').classList.toggle('off',!r.on);
+function bulkSet(id,k,v){
+  const r=bulkRow(id);r[k]=bulkVal(k,v);if(k==='on'&&v)bulkFill(r);bulkSync(r);
   const n=bulkCount(),go=$('#blkGo');go.textContent=`${n}개 상품 등록`;go.disabled=!n;$('#blkAll').checked=n===BULK.rows.length;
+}
+function bulkSync(r){
+  const tr=$('#blkR_'+r.id);if(!tr)return;tr.classList.toggle('off',!r.on);
+  tr.querySelectorAll('[data-k]').forEach(el=>{const v=r[el.dataset.k];if(el.type==='checkbox')el.checked=!!v;else if(el.value!==v)el.value=v});
+  $('#blkN_'+r.id).innerHTML=bulkNote(r);
 }
 const bulkCount=()=>BULK.rows.filter(r=>r.on).length;
 const bulkNote=r=>[r.err?`<span class="neg">${esc(r.err)}</span>`:'',bulkSame(r)?'<span class="badge b-warn">이미 있는 품목</span>':'',r.files.length>PHOTO_MAX?`<span class="small muted">앞의 ${PHOTO_MAX}장만 올려요</span>`:''].filter(Boolean).join(' ');
-function bulkAll(on){BULK.rows.forEach(r=>r.on=on);renderBulk()}
+function bulkAll(on){BULK.rows.forEach(r=>{r.on=on;if(on)bulkFill(r)});renderBulk()}
 function renderBulk(){
   const el=$('#blk');if(!el)return;
   const b=BULK,dis=BULK_BUSY?'disabled':'',n=bulkCount(),c=b.common;
+  const max=k=>k==='lead'?'maxlength="30"':'';
+  const top=(k,label,ph,list)=>`<label class="f">${label}<input id="blkC_${k}" ${list?`list="${list}"`:''} value="${esc(c[k])}" placeholder="${ph}" ${max(k)} autocomplete="off" onchange="bulkCommon('${k}',this.value,this)" ${dis}></label>`;
+  const inp=(r,k,label,list)=>`<input data-k="${k}" aria-label="${label}" ${list?`list="${list}"`:''} value="${esc(r[k])}" ${max(k)} autocomplete="off" onchange="bulkSet('${r.id}','${k}',this.value)" ${dis}>`;
+  const chk=(r,k,label)=>`<input type="checkbox" data-k="${k}" aria-label="${label}" ${r[k]?'checked':''} onchange="bulkSet('${r.id}','${k}',this.checked)" ${dis}>`;
   el.innerHTML=`<h2>폴더째 등록 <button onclick="closeModal()">닫기</button></h2>
   ${b.rows.length?'':`<p style="margin-top:0">상품마다 폴더를 하나씩 만들어 사진을 넣고, 그 폴더들이 들어 있는 바깥 폴더를 골라 주세요. 폴더 이름이 품목명이 돼요.</p>
   <pre class="blk-tree">내 상품 사진              ← 이 폴더를 고르기
@@ -67,19 +84,16 @@ function renderBulk(){
       └ 1.jpg</pre>
   <div class="hint">사진은 상품마다 ${PHOTO_MAX}장까지, 파일 이름 순서로 올라가고 첫 장이 대표 사진이 돼요. 브랜드 이름 폴더 안에 상품 폴더를 넣으면 브랜드도 채워져요.</div>`}
   ${b.msg?`<p class="${b.msgOk?'pos':'neg'}">${esc(b.msg)}</p>`:''}
-  ${b.rows.length?`<div class="grid4">
-   <label class="f">분류 (모두에 적용)<input list="dlCategories" value="${esc(c.category)}" placeholder="의류, 가방..." onchange="BULK.common.category=this.value.trim()" ${dis}></label>
-   <label class="f">공급처 (모두에 적용)<input list="dlSuppliers" value="${esc(c.supplier)}" onchange="BULK.common.supplier=this.value.trim()" ${dis}></label>
-   <label class="f">예상 납기 (고객에게 보임)<input value="${esc(c.lead)}" placeholder="예: 2~3주" maxlength="30" onchange="BULK.common.lead=this.value.trim()" ${dis}></label>
-   <label class="row" style="align-self:end;min-height:38px"><input type="checkbox" ${c.pub?'checked':''} onchange="BULK.common.pub=this.checked" ${dis}> 고객에게 바로 공개</label>
-  </div>
+  ${b.rows.length?`<div class="blk-bar"><b>선택한 상품에 한꺼번에 넣기</b><div class="blk-common">
+   ${top('brand','브랜드','목록에서 고르기','dlBrands')}${top('category','분류','의류, 가방...','dlCategories')}${top('supplier','공급처','','dlSuppliers')}${top('lead','예상 납기 (고객에게 보임)','예: 2~3주')}
+   <label class="row"><input type="checkbox" id="blkC_pub" ${c.pub?'checked':''} onchange="bulkCommon('pub',this.checked,this)" ${dis}> 고객에게 공개</label></div></div>
   ${b.loose?`<div class="hint">상품 폴더에 들어 있지 않은 사진 ${b.loose}장은 뺐어요.</div>`:''}
-  <div class="grid-wrap" style="margin-top:18px"><table class="grid blk-grid"><thead><tr><th style="width:44px"><input type="checkbox" id="blkAll" aria-label="모두 선택" ${n===b.rows.length?'checked':''} onchange="bulkAll(this.checked)" ${dis}></th><th style="width:80px">대표 사진</th><th style="width:190px">브랜드</th><th>품목명</th><th class="n" style="width:70px">사진</th><th style="width:230px">확인할 점</th></tr></thead><tbody>
-  ${b.rows.map(r=>`<tr class="${r.on?'':'off'}"><td><input type="checkbox" aria-label="${esc(r.name)} 등록" ${r.on?'checked':''} onchange="bulkSet('${r.id}','on',this.checked,this)" ${dis}></td>
+  <div class="grid-wrap" style="margin-top:18px"><table class="grid blk-grid"><thead><tr><th style="width:40px"><input type="checkbox" id="blkAll" aria-label="모두 선택" ${n===b.rows.length?'checked':''} onchange="bulkAll(this.checked)" ${dis}></th><th style="width:76px">대표 사진</th><th>품목명</th><th style="width:150px">브랜드</th><th style="width:110px">분류</th><th style="width:140px">공급처</th><th style="width:110px">예상 납기</th><th style="width:60px">공개</th><th class="n" style="width:56px">사진</th></tr></thead><tbody>
+  ${b.rows.map(r=>`<tr id="blkR_${r.id}" class="${r.on?'':'off'}"><td>${chk(r,'on','등록')}</td>
     <td><div class="blk-th" id="blkT_${r.id}">${bulkThumb(r)}</div></td>
-    <td><input list="dlBrands" aria-label="브랜드" value="${esc(r.brand)}" placeholder="비워도 돼요" onchange="bulkSet('${r.id}','brand',this.value,this)" ${dis}></td>
-    <td><input aria-label="품목명" value="${esc(r.name)}" onchange="bulkSet('${r.id}','name',this.value.trim(),this)" ${dis}></td>
-    <td class="n">${r.files.length}장</td><td id="blkN_${r.id}">${bulkNote(r)}</td></tr>`).join('')}</tbody></table></div>
+    <td>${inp(r,'name','품목명')}<div class="blk-note" id="blkN_${r.id}">${bulkNote(r)}</div></td>
+    <td>${inp(r,'brand','브랜드','dlBrands')}</td><td>${inp(r,'category','분류','dlCategories')}</td><td>${inp(r,'supplier','공급처','dlSuppliers')}</td><td>${inp(r,'lead','예상 납기')}</td>
+    <td>${chk(r,'pub','고객에게 공개')}</td><td class="n">${r.files.length}장</td></tr>`).join('')}</tbody></table></div>
   <div class="hint">기본 원가와 메모는 등록한 뒤 품목마다 넣을 수 있어요.</div>`:''}
   <div class="foot"><span class="muted" id="blkProg" role="status">${esc(BULK_BUSY?b.prog||'':'')}</span><div class="grow"></div>
    <label class="btn" ${BULK_BUSY?'hidden':''}>${b.rows.length?'다른 폴더 고르기':'폴더 고르기'}<input type="file" id="blkFile" webkitdirectory multiple style="display:none" onchange="bulkPick(this.files)"></label>
@@ -95,7 +109,7 @@ async function bulkSave(){
   if(same&&!confirm(`이미 있는 품목과 이름이 같은 상품이 ${same}개 있어요. 새 품목으로 또 등록할까요?`))return;
   for(const v of new Set(todo.map(r=>r.brand))){const name=askBrand(v);if(name===null)return;todo.forEach(r=>{if(r.brand===v)r.brand=name})}
   BULK_BUSY=true;b.msg='';b.msgOk=false;b.rows.forEach(r=>r.err='');bulkProg('');renderBulk();
-  const c={...b.common},done=[];let stop='',skipped=0;
+  const done=[];let stop='',skipped=0;
   try{
     for(const[i,r]of todo.entries()){
       const photos=[];let bad=0;
@@ -107,12 +121,12 @@ async function bulkSave(){
       if(stop){r.err='아직 올리지 못했어요';break}
       if(!photos.length){r.err='사진을 열 수 없어요. JPG나 PNG로 바꿔 주세요.';continue}
       skipped+=bad;
-      done.push({r,item:{id:r.id,createdAt:todayStr(),name:r.name,brand:r.brand,category:c.category,cost:0,supplier:c.supplier,memo:'',auto:false,pub:c.pub?'Y':'N',lead:c.lead,pubDesc:'',photos,...(c.pub?{pubAt:nowStamp()}:{})}});
+      done.push({r,item:{id:r.id,createdAt:todayStr(),name:r.name,brand:r.brand,category:r.category,cost:0,supplier:r.supplier,memo:'',auto:false,pub:r.pub?'Y':'N',lead:r.lead,pubDesc:'',photos,...(r.pub?{pubAt:nowStamp()}:{})}});
     }
     if(done.length){
       await bulkFresh();
-      done.forEach(({item})=>{if(item.brand&&!brandCode(item.brand))codeList('brand').push({name:item.brand,alias:'',use:true});DB.items.push(item)});
-      addCode('supplier',c.supplier);addCode('category',c.category);save();
+      done.forEach(({item})=>{if(item.brand&&!brandCode(item.brand))codeList('brand').push({name:item.brand,alias:'',use:true});addCode('supplier',item.supplier);addCode('category',item.category);DB.items.push(item)});
+      save();
     }
   }catch(e){stop=stop||e.message}
   finally{BULK_BUSY=false}
