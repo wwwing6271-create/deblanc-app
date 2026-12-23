@@ -6,7 +6,7 @@ const DEFAULT_STATUS=[
   {name:'주문접수',type:'open',desc:'주문이 접수되어 현지 상품 확보를 준비하고 있습니다.'},
   {name:'해외발주',type:'open',desc:'현지에서 상품 확보 및 발주가 진행 중입니다.'},
   {name:'해외배송중',type:'open',desc:'상품이 현지에서 출발하여 국내로 배송 중입니다.'},
-  {name:'통관중',type:'open',desc:'상품이 국내에 도착하여 세관 통관 절차를 진행하고 있습니다.'},
+  {name:'통관중',type:'open',clear:true,desc:'상품이 국내에 도착하여 세관 통관 절차를 진행하고 있습니다.'},
   {name:'국내입고',type:'ready',desc:'상품이 국내에 입고되어 검수 후 발송 준비 중입니다.'},
   {name:'발송완료',type:'shipped',desc:'상품이 발송되었습니다.'},
   {name:'배송완료',type:'delivered',desc:'배송이 완료되었습니다.'},
@@ -70,7 +70,7 @@ function normalize(d){const b=blankDB();d.settings=Object.assign(b.settings,d.se
   d.trash=Object.assign({orders:[],customers:[],items:[],costs:[]},d.trash||{});
   if(!d.settings.codes.costcat)d.settings.codes.costcat=defaultCodes().costcat;
   ['orders','customers','items','costs'].forEach(k=>{const del=d[k].filter(x=>x.deleted==='Y');if(del.length){d[k]=d[k].filter(x=>x.deleted!=='Y');d.trash[k].push(...del)}});
-  ensureReturnCode(d.settings.codes.status);
+  ensureReturnCode(d.settings.codes.status);ensureClearCode(d.settings.codes.status);
   BRAND_FIXED=unifyBrands(d);
   return d}
 /* 품목·수주에 적힌 브랜드를 공통코드의 대표 이름으로 맞춘다. 공통코드에 없는 브랜드는 지우지 않고 새 코드로 등록한다. */
@@ -110,6 +110,12 @@ function ensureReturnCode(list){
   const s=list.find(s=>s.name==='반품');
   if(s){s.ret=true;s.type='cancel'}else list.push({...DEFAULT_STATUS.find(s=>s.ret)});
 }
+/* 통관이 시작되면 자동으로 옮겨갈 단계(clear 표시). 처음 한 번 이름으로 찾아 표시해 두면 나중에 이름을 바꿔도 따라간다. */
+function ensureClearCode(list){
+  if(list.some(s=>s.clear))return;
+  const s=list.find(s=>s.type==='open'&&/통관/.test(s.name)&&!/완료/.test(s.name));if(s)s.clear=true;
+}
+const clearStatus=()=>(DB.settings.codes.status.find(s=>s.clear&&s.type==='open')||{}).name||'';
 const retStatus=()=>(DB.settings.codes.status.find(s=>s.ret)||{}).name;
 const isReturn=o=>o.status===retStatus();
 /* 진행상황이 from에서 지금 값으로 바뀐 뒤 부른다. 반품이면 반품일과 되돌아갈 단계를 적고, 반품이 아니면 지운다. */

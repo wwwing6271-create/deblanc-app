@@ -65,9 +65,12 @@ const easy=s=>EASY.find(([r])=>r.test(s))?.[1]||'';
 function view(o){
   const c=o.clear,ct=`${c.status} ${c.progress}`,dom=o.domestic,ev=o.track.events;
   const cDone=c.found&&/수입신고\s*수리|통관목록\s*심사완료|반출완료/.test(ct),hold=c.found&&!cDone&&/보류|검사|취하|각하/.test(ct);
+  // 관리 화면이 아직 '발송 완료'로 저장되지 않았어도 택배가 국내에서 움직이면 배송 중으로 보인다(관리 화면 shipping.js의 shipStage와 같은 기준)
+  const moved=ev.some(e=>e.kind&&!/접수|통관|준비|예정|등록/.test(e.kind))&&(dom||cDone||!c.found&&!/EMS|DHL|UPS|FEDEX/i.test(o.courier));
   let st;
   if(o.type==='delivered'||o.track.complete)st=6;
   else if(o.type==='shipped')st=!dom&&c.found&&!cDone?3:dom||cDone||ev.length?5:2; // 해외에서 바로 보낸 송장은 통관 전까지 '오는 중'
+  else if(moved)st=5;
   else if(o.type==='ready')st=4;
   else if(!dom&&(c.found||/통관/.test(o.status)))st=cDone?4:3;
   else st=/배송/.test(o.status)?2:/발주|확보|매입/.test(o.status)?1:0;

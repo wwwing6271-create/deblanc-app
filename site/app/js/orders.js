@@ -66,8 +66,11 @@ function saveOrder(){
   else if(!c.phone&&$('#oPhone').value.trim())c.phone=$('#oPhone').value.trim();
   {const cu=$('#oCustoms').value.replace(/\s/g,'').toUpperCase();if(cu&&cu!==c.customs){if(c.customs&&!confirm(`${c.name} 고객의 통관부호를 ${cu}(으)로 바꿀까요?`)){}else c.customs=cu}}
   const old=DB.orders.find(x=>x.id===o.id);
-  o.customerId=c.id;o.date=$('#oDate').value||todayStr();o.channel=$('#oChannel').value;o.status=$('#oStatus').value;o.promisedDate=$('#oProm').value;o.expectedDate=$('#oExp').value;o.pay=$('#oPay').value;o.ship=$('#oShip').value;o.courier=$('#oCourier').value;o.invoice=$('#oInv').value.trim();o.memo=$('#oMemo').value.trim();
-  if(old&&(old.invoice||'')!==o.invoice){delete o.track;delete o.clear}else if(old&&old.courier!==o.courier)delete o.track; // 다른 송장의 내역이 남지 않게
+  o.customerId=c.id;o.date=$('#oDate').value||todayStr();o.channel=$('#oChannel').value;o.promisedDate=$('#oProm').value;o.expectedDate=$('#oExp').value;o.pay=$('#oPay').value;o.ship=$('#oShip').value;o.courier=$('#oCourier').value;o.invoice=$('#oInv').value.trim();o.memo=$('#oMemo').value.trim();
+  if(old){o.track=old.track;o.clear=old.clear;o.auto=old.auto;o.shippedAt=old.shippedAt} // 창을 열어 둔 사이 자동 조회된 내용을 살린다
+  if(old&&(old.invoice||'')!==o.invoice){delete o.track;delete o.clear;delete o.auto}else if(old&&old.courier!==o.courier){delete o.track;delete o.auto} // 다른 송장의 내역이 남지 않게
+  const st=$('#oStatus');
+  if(!old||!st.selectedOptions[0]?.defaultSelected){o.status=st.value;if(old)manualStatus(o)}else o.status=old.status; // 직접 고르지 않았으면 그 사이 자동으로 바뀐 값을 쓴다
   markReturn(o,old?.status);
   let added=0;o.lines.forEach(l=>addCode('supplier',l.supplier));
   o.lines.forEach(l=>{l.name=l.name.trim();l.qty=num(l.qty)||1;l.cost=num(l.cost);l.price=num(l.price);

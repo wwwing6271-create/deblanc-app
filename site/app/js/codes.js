@@ -101,7 +101,7 @@ function renderCodes(){
     <div class="card">
       <div class="grid-bar"><b>${g.label}</b><div class="grow"></div><button class="sm primary" onclick="codeAdd()">+ 추가</button></div>
       <p class="small muted" style="margin:-6px 0 14px">${g.desc}</p>
-      ${CODE_TAB==='status'?`<p class="small muted" style="margin:-8px 0 14px">유형: <b>진행 중</b>·<b>발송 대기</b>는 납기 경보 대상, <b>발송 대기</b>는 배송조회의 발송 대기 목록에도 나와요. 송장을 넣으면 첫 번째 <b>발송 완료</b> 단계로, 배송조회에서 배송이 끝나면 첫 번째 <b>배송 완료</b> 단계로 바뀌어요. <b>취소·반품</b>은 매출 집계에서 빠져요.</p>`:''}
+      ${CODE_TAB==='status'?`<p class="small muted" style="margin:-8px 0 14px">유형: <b>진행 중</b>·<b>발송 대기</b>는 납기 경보 대상, <b>발송 대기</b>는 배송조회의 발송 대기 목록에도 나와요. 송장을 넣으면 조회 결과에 따라 자동으로 바뀌어요. 통관이 시작되면 ${clearStatus()?`<b>${esc(clearStatus())}</b> 단계로`:'(통관 단계가 없어 그대로)'}, 택배가 움직이면 첫 번째 <b>발송 완료</b> 단계로, 배송이 끝나면 첫 번째 <b>배송 완료</b> 단계로 가요. 국내배송은 배송조회에서 송장을 넣는 즉시 발송 완료가 돼요. 뒤로 돌아가지는 않아요. <b>취소·반품</b>은 매출 집계에서 빠져요.</p>`:''}
       <div class="grid-wrap"><table class="grid code-grid"><thead><tr><th style="width:70px">순서</th><th style="width:${CODE_TAB==='courier'?'150px':'200px'}">이름</th>${extraHead}<th style="width:130px" class="n">사용 건수</th><th style="width:80px">사용</th><th style="width:60px"></th></tr></thead><tbody>
       ${list.map((x,i)=>`<tr class="${x.use===false?'off':''}"><td class="nowrap"><button class="sm icon" onclick="codeMove(${i},-1)" ${i===0?'disabled':''} title="위로">↑</button><button class="sm icon" onclick="codeMove(${i},1)" ${i===list.length-1?'disabled':''} title="아래로">↓</button></td>
         <td><input value="${esc(x.name)}" onchange="codeRename(${i},this)"></td>${extraCells(x,i)}

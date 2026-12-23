@@ -102,7 +102,7 @@ function saveMsg(id){
   const newDate=$('#mDate').value,st=$('#mStatus').value;
   o.history=o.history||[];
   o.history.push({at:new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,19),template:DB.settings.templates[$('#mTpl').value].name,text:$('#mText').value,prevDate:o.expectedDate||o.promisedDate||'',newDate,status:st});
-  if(newDate)o.expectedDate=newDate;o.status=st;
+  if(newDate)o.expectedDate=newDate;if(!$('#mStatus').selectedOptions[0]?.defaultSelected){o.status=st;manualStatus(o)}
   save();closeModal();toast('안내 이력을 저장했어요');render();
 }
 function histModal(id){
