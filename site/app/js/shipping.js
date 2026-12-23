@@ -1,5 +1,5 @@
 /* ================= 배송조회 ================= */
-let SF='need';
+let SF='all';
 function renderShip(){
   if(PREVIEW)DB.orders.forEach(o=>{if(o.invoice&&!o.clear&&!isDomestic(o))o.clear={...clearPreview(o.invoice),checked:'예시'}});
   let list=DB.orders.filter(o=>!isCancel(o));const T=o=>stType(o.status);
