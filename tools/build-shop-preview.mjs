@@ -2,11 +2,11 @@
 import {readFileSync as r,writeFileSync as w} from 'node:fs';
 const root=new URL('../',import.meta.url),f=p=>r(new URL(p,root),'utf8');
 const js=p=>()=>`<script>\n${f(p)}</script>`;
-let h=f('shop/index.html')
+let h=f('shop/site/index.html')
  .replace('<title>DEBLANC</title>','<title>DEBLANC 고객용 사이트</title>\n<meta name="claude:search" content="명품 구매대행 고객이 쓰는 사이트의 미리보기. 물품 찾기에서 제품을 검색하고, 내 주문 조회에서 이름과 휴대전화번호로 배송과 통관 상태를 여정 그림으로 확인한다. 아이보리, 차콜, 샴페인 골드 톤. 모두 예시 데이터.">')
- .replace('<link rel="stylesheet" href="app/style.css">',()=>`<style>\n${f('shop/app/style.css')}</style>`)
+ .replace('<link rel="stylesheet" href="app/style.css">',()=>`<style>\n${f('shop/site/app/style.css')}</style>`)
  .replace('<body>','<body>\n<div class="pv">미리보기 · 제품과 주문은 모두 예시예요</div>')
- .replace('<script src="app/config.js"></script>',js('shop/app/config.js'))
- .replace('<script src="app/art.js"></script>',()=>js('shop/app/art.js')()+'\n'+js('tools/shop-sample.js')())
- .replace('<script src="app/shop.js"></script>',js('shop/app/shop.js'));
+ .replace('<script src="app/config.js"></script>',js('shop/site/app/config.js'))
+ .replace('<script src="app/art.js"></script>',()=>js('shop/site/app/art.js')()+'\n'+js('tools/shop-sample.js')())
+ .replace('<script src="app/shop.js"></script>',js('shop/site/app/shop.js'));
 w(process.argv[2],h);
