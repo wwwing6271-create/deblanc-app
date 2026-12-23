@@ -1,10 +1,18 @@
 /* ================= 네비게이션 ================= */
-const TABS=[['dash','대시보드'],['ews','납기 EWS'],['orders','수주'],['customers','고객'],['items','품목'],['costs','고정비'],['ship','배송조회'],['codes','공통코드'],['settings','설정·백업']];
+/* 왼쪽 메뉴 묶음: [묶음 이름, [[화면, 메뉴 이름], ...]]. 이름이 빈 묶음은 제목 없이 보인다. */
+const NAV_GROUPS=[
+  ['',[['dash','대시보드']]],
+  ['주문·배송',[['orders','수주'],['ews','납기 EWS'],['ship','배송조회']]],
+  ['고객·품목',[['customers','고객'],['items','품목']]],
+  ['운영 관리',[['costs','고정비'],['codes','공통코드'],['settings','설정·백업']]],
+];
+const TABS=NAV_GROUPS.flatMap(g=>g[1]);
 let TAB=location.hash.slice(1)||'dash';
 function renderNav(){
   renderShopLink();
   const risk=DB.orders.filter(o=>['late','soon'].includes(ews(o).level)).length;
-  $('#nav').innerHTML=TABS.map(([k,v])=>`<button class="${TAB===k?'on':''}" onclick="go('${k}')">${v}${k==='ews'&&risk?`<span class="cnt">${risk}</span>`:''}</button>`).join('');
+  const btn=([k,v])=>`<button class="${TAB===k?'on':''}"${TAB===k?' aria-current="page"':''} onclick="go('${k}')">${v}${k==='ews'&&risk?`<span class="cnt">${risk}</span>`:''}</button>`;
+  $('#nav').innerHTML=NAV_GROUPS.map(([name,tabs])=>`<div class="nav-group" role="group"${name?` aria-label="${name}"`:''}>${name?`<div class="nav-title">${name}</div>`:''}${tabs.map(btn).join('')}</div>`).join('');
 }
 /* 고객용 사이트 바로가기: 로고 바로 아래. 미리보기에서는 PC에 나란히 둔 고객용 미리보기 폴더를 연다. */
 function renderShopLink(){
