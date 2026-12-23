@@ -1,5 +1,7 @@
 # Netlify 자동 배포 설정: 빌드 없이 site 폴더를 그대로 올린다.
+# 주의: 고객용 사이트(deblanc-crm)의 빌드도 shop/netlify.toml이 아니라 이 파일의 ignore를 실행한다(2026-12-23 빌드 로그로 확인).
 [build]
   publish = "site"
-  # 관리 사이트가 바뀌지 않은 푸시는 건너뛰어 크레딧을 아낀다
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- site netlify.toml"
+  # 자기 폴더(관리=site, 고객용=shop)가 바뀌지 않은 푸시는 건너뛰어 크레딧을 아낀다.
+  # 이전 배포 값이 비어 있으면(첫 배포) 항상 빌드한다. 이 파일만 바꾼 푸시는 빌드하지 않는다.
+  ignore = "d=site; if test \"$SITE_NAME\" = deblanc-crm; then d=shop; fi; test -n \"$CACHED_COMMIT_REF\" && test \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- :/$d"

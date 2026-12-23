@@ -1,4 +1,5 @@
 # 고객용 사이트 (Netlify에서 Base directory = shop)
+# 건너뛰기(ignore)는 실제로는 저장소 맨 위 netlify.toml의 명령이 쓰인다. 바꿀 때는 두 곳을 함께 고친다.
 [build]
   publish = "site"
   # shop 폴더가 바뀌지 않은 푸시는 건너뛰어 크레딧을 아낀다
