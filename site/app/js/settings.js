@@ -20,7 +20,7 @@ function renderSettings(){
   <div class="card"><h3>품목 자동 등록</h3>
    <label class="row"><input type="checkbox" ${s.autoRegister?'checked':''} onchange="DB.settings.autoRegister=this.checked;save()"> 수주 입력 때 처음 보는 품목은 품목 목록에 자동으로 등록</label></div>
   <div class="card"><h3>배송상태 자동 불러오기 (선택)</h3>
-   <p class="small muted" style="margin-top:0">스마트택배(스윗트래커) API 키를 넣으면 배송조회 화면에서 택배사별 배송상태를 자동으로 불러와요. 키는 스윗트래커 개발자 사이트(tracking.sweettracker.co.kr)에서 발급받을 수 있어요. 키가 없어도 택배사 조회 페이지 바로가기는 그대로 쓸 수 있어요.</p>
+   <p class="small muted" style="margin-top:0">스마트택배(스윗트래커) API 키를 넣으면 관리 사이트와 고객용 사이트에서 배송상태를 자동으로 불러와요. 무료는 한 달에 송장 100개까지예요. 키는 스윗트래커 개발자 사이트(tracking.sweettracker.co.kr)에서 발급받을 수 있고, 고객용 사이트로는 나가지 않아요. 키가 없어도 택배사 조회 페이지 바로가기는 그대로 쓸 수 있어요.</p>
    <div class="row"><input id="tKey" value="${esc(s.trackerKey||'')}" placeholder="API 키" style="width:320px"><button onclick="DB.settings.trackerKey=$('#tKey').value.trim();save();toast('저장했어요')">저장</button></div></div>
   <div class="card"><h3>고객 안내 메시지 문구</h3>
    <p class="small muted" style="margin-top:0">쓸 수 있는 자리표시: {고객명} {품목} {진행상황} {원래납기} {새납기} {주문일} {택배사} {송장번호}</p>

@@ -6,17 +6,20 @@
 // - kind: 'dash'·'ews' = AI 브리핑, 'ask' = JARVIS(자료를 보고 질문에 답하고, 지시는 제안(actions)으로만 돌려준다.
 //   실제 변경은 사이트에서 사용자가 [적용]을 눌러야 일어난다).
 // - kind: 'customs' = 관세청 유니패스 화물통관진행정보 조회. 인증키는 Secrets(UNIPASS_KEY)에만 둔다. 송장번호(HBL)만 보낸다.
+// - kind: 'refresh' = 관리 사이트에서 배송·통관을 새로 조회, 'shop_refresh' = 고객용 사이트에서 본인 주문만 새로 조회.
+//   무엇을 조회할지와 횟수 제한은 데이터베이스(ship_claim)가 정한다. 키는 서버 안에서만 쓰고 응답에 넣지 않는다.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const ALLOWED_ORIGINS = ["https://deblanc.netlify.app"];
 const MAX_BODY = 40_000;        // 브리핑
 const MAX_BODY_ASK = 400_000;   // JARVIS(수주 목록 포함)
 
+// origin이 null이면(고객용 요청) 모든 주소를 허용한다. 쿠키를 쓰지 않고 임시 번호로만 확인하므로 안전하다.
 function cors(origin: string | null) {
-  const o = origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+  const o = origin === null ? "*" : ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
   return {
     "Access-Control-Allow-Origin": o,
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-shop",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
   };
@@ -101,10 +104,66 @@ async function customsLookup(key: string, no: string) {
   return { found: false };
 }
 
+/* ---------- 배송·통관 자동 조회 ---------- */
+const TRACK_URL = "https://info.sweettracker.co.kr/api/v1/trackingInfo";
+const noPhone = (s: unknown) => String(s ?? "").replace(/\(?\d{2,4}\)?[-. ]?\d{3,4}[-. ]?\d{4}/g, "").trim(); // 기사 연락처가 섞여 오면 뺀다(이름은 괄호째 뺀다)
+async function trackLookup(key: string, code: string, no: string) {
+  let d;
+  try {
+    const r = await fetch(TRACK_URL, {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(12_000),
+      body: JSON.stringify({ t_key: key, t_code: code, t_invoice: no }),
+    });
+    d = await r.json();
+  } catch { throw new Error("스마트택배에 연결하지 못했어요"); }
+  if (d.status === false || d.code) throw new Error(String(d.msg || "조회 결과가 없어요").replaceAll(key, "***"));
+  const events = (d.trackingDetails ?? []).map((x: Record<string, unknown>) => ({ at: String(x.timeString ?? ""), where: noPhone(x.where), kind: noPhone(String(x.kind ?? "").replace(/\([^)]*\)/g, "")) })).reverse().slice(0, 30);
+  return { complete: !!(d.complete || d.completeYN === "Y"), events };
+}
+const cleared = (c: { found: boolean; status?: string; progress?: string }) => c.found && /수입신고\s*수리|통관목록\s*심사완료|반출완료/.test(`${c.status} ${c.progress}`);
+
+type Job = { kind: string; no: string; code: string };
+async function refresh(args: { p_token?: string; p_force?: string }) {
+  let secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  try { secret = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}").default || secret; } catch { /* 예전 방식 키를 그대로 쓴다 */ }
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, secret, { auth: { persistSession: false } });
+  const { data: c, error } = await db.rpc("ship_claim", args);
+  if (error) { console.error("ship_claim", error.message); return { error: "setup", status: 500 }; }
+  if (!c.ok) return { error: "expired", status: 403 };
+  const uk = (Deno.env.get("UNIPASS_KEY") ?? "").trim();
+  const jobs: Job[] = c.jobs;
+  let failed = 0;
+  const run = async (j: Job) => {
+    let data: unknown = null, done = false, err = "";
+    try {
+      if (j.kind === "track") { const t = await trackLookup(c.key, j.code, j.no); data = t; done = t.complete; }
+      else {
+        if (!uk) throw new Error("관세청 인증키가 없어요");
+        const t = await customsLookup(uk, j.no); data = t; done = cleared(t);
+      }
+    } catch (e) { err = (e as Error).message || "조회 실패"; failed++; }
+    const { error } = await db.rpc("ship_store", { p_kind: j.kind, p_no: j.no, p_code: j.code, p_data: data, p_done: done, p_err: err });
+    if (error) console.error("ship_store", error.message);
+  };
+  const q = [...jobs];
+  await Promise.all(Array.from({ length: 6 }, async () => { for (let j; (j = q.shift());) await run(j); }));
+  return { n: jobs.length, failed, more: c.more, status: 200 };
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(/x-shop/i.test(req.headers.get("access-control-request-headers") ?? "") ? null : origin) });
   if (req.method !== "POST") return json({ error: "method" }, 405, origin);
+
+  // 0) 고객용 사이트: 로그인 대신 조회에 성공할 때 받은 임시 번호를 확인한다. 응답에는 건수만 있다.
+  if (req.headers.get("x-shop") === "1") {
+    const raw = await req.text();
+    let t = "";
+    try { if (raw.length < 300) t = String(JSON.parse(raw).token ?? ""); } catch { /* 아래에서 거절 */ }
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(t)) return json({ error: "bad_token" }, 400, null);
+    const { status, ...out } = await refresh({ p_token: t });
+    return json(out, status, null);
+  }
 
   // 1) 로그인·관리자·2단계 인증 확인
   const auth = req.headers.get("authorization") ?? "";
@@ -122,8 +181,12 @@ Deno.serve(async (req) => {
   // 2) 요청 읽기
   const raw = await req.text();
   if (raw.length > MAX_BODY_ASK) return json({ error: "too_large" }, 413, origin);
-  let body: { kind?: string; data?: unknown; question?: string; history?: { role?: string; text?: string }[]; no?: string };
+  let body: { kind?: string; data?: unknown; question?: string; history?: { role?: string; text?: string }[]; no?: string; id?: string };
   try { body = JSON.parse(raw); } catch { return json({ error: "bad_json" }, 400, origin); }
+  if (body.kind === "refresh") {
+    const { status, ...out } = await refresh(body.id ? { p_force: String(body.id).slice(0, 40) } : {});
+    return json(out, status, origin);
+  }
   if (body.kind === "customs") {
     const no = String(body.no ?? "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
     if (no.length < 6 || no.length > 30) return json({ error: "bad_no" }, 400, origin);

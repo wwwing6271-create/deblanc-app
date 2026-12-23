@@ -108,7 +108,7 @@ async function enterApp(){
   if(!ok){authView(`<p class="auth-note neg">데이터를 열 권한이 없어요.<br><span class="muted">관리자 계정으로 등록되어 있는지 확인해주세요.</span></p><p class="auth-foot"><a href="#" onclick="logout();return false">로그아웃</a></p>`);return}
   document.body.classList.remove('locked');$('#auth').innerHTML='';
   if(!loginAt())localStorage.setItem(LOGIN_AT_KEY,String(Date.now()));
-  renderNav();renderBackupNote();renderCloudNote();render();startIdle();
+  renderNav();renderBackupNote();renderCloudNote();render();startIdle();startSync();
 }
 async function fetchData(){
   const{data,error}=await SB.from('app_data').select('data,version').eq('id','main').maybeSingle();
@@ -116,7 +116,7 @@ async function fetchData(){
   // 관리자가 아니면 RLS 때문에 행이 안 보이고, 쓰기도 막힌다 → 권한 확인
   const{data:adm,error:e2}=await SB.rpc('is_admin');
   if(e2||!adm)return false;
-  if(data){DB=normalize(data.data);applyCodes();CLOUD.version=data.version;CLOUD.exists=true}
+  if(data){DB=normalize(data.data);applyCodes();applyShip(Object.values(SYNC.rows));CLOUD.version=data.version;CLOUD.exists=true}
   else{DB=blankDB();applyCodes();CLOUD.version=0;CLOUD.exists=false}
   return true;
 }

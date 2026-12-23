@@ -63,7 +63,9 @@ function saveOrder(){
   if(!c){c={id:uid(),name:cname,phone:$('#oPhone').value.trim(),channel:$('#oChannel').value,handle:'',address:'',memo:'',createdAt:todayStr()};DB.customers.push(c)}
   else if(!c.phone&&$('#oPhone').value.trim())c.phone=$('#oPhone').value.trim();
   {const cu=$('#oCustoms').value.replace(/\s/g,'').toUpperCase();if(cu&&cu!==c.customs){if(c.customs&&!confirm(`${c.name} 고객의 통관부호를 ${cu}(으)로 바꿀까요?`)){}else c.customs=cu}}
+  const old=DB.orders.find(x=>x.id===o.id);
   o.customerId=c.id;o.date=$('#oDate').value||todayStr();o.channel=$('#oChannel').value;o.status=$('#oStatus').value;o.promisedDate=$('#oProm').value;o.expectedDate=$('#oExp').value;o.pay=$('#oPay').value;o.ship=$('#oShip').value;o.courier=$('#oCourier').value;o.invoice=$('#oInv').value.trim();o.memo=$('#oMemo').value.trim();
+  if(old&&(old.invoice||'')!==o.invoice){delete o.track;delete o.clear}else if(old&&old.courier!==o.courier)delete o.track; // 다른 송장의 내역이 남지 않게
   let added=0;o.lines.forEach(l=>addCode('supplier',l.supplier));
   o.lines.forEach(l=>{l.name=l.name.trim();l.brand=(l.brand||'').trim();l.qty=num(l.qty)||1;l.cost=num(l.cost);l.price=num(l.price);
     let it=DB.items.find(x=>x.id===l.itemId)||DB.items.find(x=>x.name===l.name&&(x.brand||'')===l.brand);
@@ -71,5 +73,6 @@ function saveOrder(){
     if(it)l.itemId=it.id});
   if(o.id){DB.orders[DB.orders.findIndex(x=>x.id===o.id)]=o}else{o.id=uid();o.no=nextOrderNo(o.date);DB.orders.push(o)}
   save();closeModal();toast('저장했어요'+(added?` · 새 품목 ${added}개 자동 등록`:''));render();
+  if(o.invoice)setTimeout(()=>shipSync(),2500);
 }
 function delOrder(id){const o=DB.orders.find(x=>x.id===id);if(!o){toast('이미 삭제된 수주예요');return}if(!confirm(`${o.no} (${custName(o.customerId)}) 수주를 삭제할까요?\n삭제한 수주는 '삭제 여부 Y'로 조회해서 복원할 수 있어요.`))return;softDelete('orders',id);closeModal();save();render()}

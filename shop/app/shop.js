@@ -1,4 +1,4 @@
-/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수 두 개만 부른다. 정의는 setup/4_고객용사이트_설정.sql */
+/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql */
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -52,7 +52,7 @@ function detail(id){
 }
 
 /* ---------- 내 주문 조회 ---------- */
-let RES=null,SEL=0,BUSY=false;
+let RES=null,SEL=0,BUSY=false,LIVE='',LIVE_T=0;
 const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const D8=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?new Date(s+'T00:00:00'):null;
 const md=d=>`${d.getMonth()+1}월 ${d.getDate()}일`,wk=d=>'일월화수목금토'[d.getDay()]+'요일';
@@ -96,10 +96,31 @@ function order(){
   <div class="orders" role="group" aria-label="주문 선택">${RES.orders.map((x,i)=>{const w=view(x);return`<button data-o="${i}" aria-pressed="${i===SEL}">${pic(x.lines[0]?.photo,x.lines[0]?.category)}<span><b>${esc(lineName(x))}</b><small>${STEP[w.st]}${w.late?' · 지연':''}</small></span></button>`}).join('')}</div></div>
   <div class="trip"><div class="wrap"><div class="top"><div><h1>${esc(v.h)}</h1><p class="sub">${esc(v.s)}</p></div><div class="eta">${eta}</div></div>
   <div class="scene">${scene(v.st,v.dom)}<ul class="stops">${stops.map(([a,b],i)=>`<li style="left:${i?60:0}%"><b>${a}</b>${esc(b)}</li>`).join('')}</ul></div></div></div>
-  <div class="wrap"><div class="ctop fine">주문번호 ${esc(o.no)} · ${o.lines.map(l=>esc([l.brand,l.name].filter(Boolean).join(' '))+(l.qty>1?` ${+l.qty}개`:'')).join(', ')}</div></div>
+  <div class="wrap"><p class="fine ctop" id="live" role="status">${esc(LIVE)}</p><div class="fine">주문번호 ${esc(o.no)} · ${o.lines.map(l=>esc([l.brand,l.name].filter(Boolean).join(' '))+(l.qty>1?` ${+l.qty}개`:'')).join(', ')}</div></div>
   <div class="wrap logs">${v.dom?'':`<section><div class="hd"><h3>통관 조회</h3><span class="tag ${cs==='통관 완료'?'ok':cs==='시작 전'?'wait':''}">${cs}</span></div>${cEv.length?log(cEv):`<p class="empty">${cs==='통관 완료'?'통관을 마쳤어요.':cs==='심사 중'?'세관 진행 내역이 확인되면 여기에 표시돼요.':'물건이 국내에 도착하면 세관 진행 내역이 여기에 표시돼요.'}</p>`}${c.checked&&c.found?`<p class="fine ctop">${esc(c.checked)} 확인</p>`:''}</section>`}
   <section><div class="hd"><h3>배송 조회</h3><span class="tag ${done?'ok':ts==='시작 전'?'wait':''}">${ts}</span></div>${tEv.length?log(tEv):`<p class="empty">${done?'배송을 마쳤어요.':v.st===5?'택배사에 접수됐어요.':'택배사가 물건을 받으면 이동 내역이 여기에 표시돼요.'}</p>`}
   <p class="fine ctop">${tEv.length&&o.track.checked?esc(o.track.checked)+' 확인. ':''}${/^https:\/\//.test(o.url)?`<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.courier||'택배사')}에서 실시간으로 보기</a>`:''}</p></section></div>`;
+}
+/* 저장된 상태를 먼저 보여주고, 택배사·관세청에서 새로 받아 화면을 바꾼다. 열어 두면 10분마다 다시 확인한다. */
+async function live(token){
+  if(!token||RES?.token!==token)return;
+  const say=t=>{LIVE=t;const el=$('#live');if(el)el.textContent=t};
+  say('택배사와 세관에서 최신 상태를 확인하고 있어요');
+  let note='최신 상태예요';
+  try{
+    if(window.SHOP_MOCK)await window.SHOP_MOCK('refresh');
+    else{
+      const r=await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/${CONFIG.FN}`,{method:'POST',headers:{'Content-Type':'application/json','x-shop':'1',apikey:CONFIG.SUPABASE_KEY},body:JSON.stringify({token})});
+      if(r.status===403){if(RES?.token===token)say('');return} // 2시간이 지나면 다시 조회해야 한다
+      if(!r.ok)throw 0;
+      const n=await rpc('shop_result',{p_token:token});
+      if(RES?.token===token&&n.ok&&n.orders){const no=RES.orders[SEL]?.no;RES.orders=n.orders;SEL=Math.max(0,n.orders.findIndex(o=>o.no===no));
+        const f=document.activeElement?.dataset?.o;LIVE='';order();if(f!=null)document.querySelector(`[data-o="${SEL}"]`)?.focus({preventScroll:true})}
+    }
+  }catch(e){note='지금은 새로 확인하지 못해 마지막으로 확인한 상태를 보여드려요'}
+  if(RES?.token!==token)return;
+  say(note);clearTimeout(LIVE_T);
+  LIVE_T=setTimeout(function again(){document.hidden?LIVE_T=setTimeout(again,60000):live(token)},600000);
 }
 const err=t=>{$('#err').textContent=t;$('#err').hidden=!t};
 $('#f').addEventListener('submit',async e=>{
@@ -109,7 +130,7 @@ $('#f').addEventListener('submit',async e=>{
   err('');BUSY=true;order();
   let r;try{r=await rpc('shop_lookup',{p_name:n,p_phone:p})}catch(x){r=null}
   BUSY=false;
-  if(r?.ok){RES=r;SEL=0;order();scrollTo(0,0);return}
+  if(r?.ok){RES=r;SEL=0;LIVE='';order();scrollTo(0,0);live(r.token);return}
   order();
   err(!r?'조회하지 못했어요. 잠시 후 다시 시도해 주세요.':r.reason==='locked'?'여러 번 맞지 않아 잠시 조회를 막았어요. 10분 뒤에 다시 시도해 주세요.':r.reason==='input'?'이름과 휴대전화번호를 다시 확인해 주세요.':'입력하신 정보와 맞는 주문이 없어요. 주문하실 때 알려주신 이름과 번호인지 확인해 주세요.');
 });
@@ -128,7 +149,7 @@ document.addEventListener('click',e=>{
   else if(d.o!=null){SEL=+d.o;order();document.querySelector(`[data-o="${SEL}"]`).focus({preventScroll:true})}
   else if(b.id==='reset'){Object.assign(F,{q:'',cat:'전체',brand:''});find()}
   else if(b.id==='reload')loadCatalog();
-  else if(b.id==='again'){RES=null;$('#nm').value=$('#ph').value='';err('');order();$('#nm').focus()}
+  else if(b.id==='again'){RES=null;clearTimeout(LIVE_T);$('#nm').value=$('#ph').value='';err('');order();$('#nm').focus()}
   else if(b.id==='close')$('#dlg').close();
   else if(b.id==='chat')navigator.clipboard?.writeText(d.t).catch(()=>{}); // 링크는 그대로 열린다
   else if(b.id==='copy')navigator.clipboard.writeText(d.t).then(()=>b.textContent='복사했어요',()=>b.textContent=d.t);

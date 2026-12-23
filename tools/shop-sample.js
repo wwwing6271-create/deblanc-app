@@ -17,8 +17,9 @@ const orders=[
 let miss=0;
 window.SHOP_MOCK=async(fn,a)=>{
   if(fn==='shop_catalog')return{chat:'',biz:'사업자 정보가 표시될 자리',items};
+  if(fn==='refresh')return new Promise(r=>setTimeout(r,1500));
   if(miss>=5)return{ok:false,reason:'locked'};
-  if(a.p_name.replace(/\s/g,'')==='김하늘'&&a.p_phone==='01000001234')return{ok:true,name:'김하늘',orders};
+  if(a.p_name.replace(/\s/g,'')==='김하늘'&&a.p_phone==='01000001234')return{ok:true,name:'김하늘',orders,token:'preview'};
   miss++;return{ok:false,reason:'nomatch'};
 };
 document.querySelector('#nm').value='김하늘';document.querySelector('#ph').value='010-0000-1234';
