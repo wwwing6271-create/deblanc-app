@@ -59,7 +59,7 @@ function screen(title,sub,panel,body){
 }
 
 /* =================== 수주 조회 =================== */
-const SO_DEFAULT=()=>({dateFrom:monthsAgo(3),dateTo:'',no:'',cust:'',item:'',supplier:'',status:'진행중',pay:'',ship:'',channel:'',alert:'',del:'N'});
+const SO_DEFAULT=()=>({dateFrom:monthsAgo(3),dateTo:'',no:'',cust:'',item:'',supplier:'',status:'',pay:'',ship:'',channel:'',alert:'',del:'N'});
 let SO=SO_DEFAULT();
 const SO_FIELDS=()=>[
   {k:'date',label:'주문일',type:'daterange'},
