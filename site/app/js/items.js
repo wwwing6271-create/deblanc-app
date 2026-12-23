@@ -1,7 +1,7 @@
 /* ================= 품목 ================= */
 /* 사진은 Supabase 보관함(item-photos)에 올리고 품목에는 파일 경로만 저장한다. 미리보기에서는 올리지 않고 화면에만 둔다. */
 let ITEM_PHOTOS=[],ITEM_NEW_ID='',PHOTO_BUSY=0;
-const PHOTO_MAX=5;
+const PHOTO_MAX=10;
 const photoUrl=p=>/^data:/.test(p)?p:`${CONFIG.SUPABASE_URL}/storage/v1/object/public/item-photos/${p}`;
 function renderPhotos(){
   const el=$('#iPhotos');if(!el)return;
