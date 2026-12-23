@@ -46,8 +46,8 @@ function loadSample(){
     ['GOYARD','생루이 PM','가방',1950000,2390000,'파리 바이어 A',3],['CARTIER','러브 브레이슬릿','주얼리',9800000,10900000,'국내 수입처 C',1],
     ['VAN CLEEF & ARPELS','빈티지 알함브라 목걸이','주얼리',4700000,5300000,'도쿄 바이어 D',2],['ROLEX','데이저스트 36','시계',13500000,14800000,'도쿄 바이어 D',1]
   ];
-  const I=CAT.map(([brand,name,category,cost,price,supplier,w],i)=>({id:uid()+'i'+i,name,brand,category,cost,price,supplier,memo:'',auto:false,sample:true,w}));
-  I.forEach(it=>{addCode('supplier',it.supplier);addCode('category',it.category)});
+  const I=CAT.map(([brand,name,category,cost,price,supplier,w],i)=>({id:uid()+'i'+i,name,brand:brandName(brand),category,cost,price,supplier,memo:'',auto:false,sample:true,w}));
+  I.forEach(it=>{addCode('brand',it.brand);addCode('supplier',it.supplier);addCode('category',it.category)});
   // 수주: 18개월, 계절성(봄·연말 많음)
   const orders=[];const msgT=DB.settings.templates;
   for(let m=23;m>=0;m--){

@@ -34,7 +34,7 @@ function orderModal(id,presetCustomer){
 function renderLines(){
   $('#oLines').innerHTML=EDIT.lines.map((l,i)=>{const p=lineSales(l)-lineCost(l);return`<tr>
    <td><input list="dlItems" value="${esc(l.name)}" oninput="lineSet(${i},'name',this.value)" onchange="lineItemPick(${i})" placeholder="예: 클래식 플랩백 미디움"></td>
-   <td><input value="${esc(l.brand||'')}" oninput="lineSet(${i},'brand',this.value)" placeholder="예: CHANEL"></td>
+   <td><input value="${esc(l.brand||'')}" list="dlBrands" oninput="lineSet(${i},'brand',this.value)" onchange="this.value=brandName(this.value);lineSet(${i},'brand',this.value)" placeholder="예: DIOR" autocomplete="off"></td>
    <td><input type="number" min="1" value="${l.qty}" oninput="lineSet(${i},'qty',this.value)"></td>
    <td><input inputmode="numeric" value="${l.cost===''?'':num(l.cost).toLocaleString('ko-KR')}" oninput="lineSet(${i},'cost',this.value)" onblur="this.value=this.value?num(this.value).toLocaleString('ko-KR'):''"></td>
    <td><input inputmode="numeric" value="${l.price===''?'':num(l.price).toLocaleString('ko-KR')}" oninput="lineSet(${i},'price',this.value)" onblur="this.value=this.value?num(this.value).toLocaleString('ko-KR'):''"></td>
@@ -53,6 +53,7 @@ function saveOrder(){
   if(!cname){alert('고객 이름을 입력해주세요');return}
   o.lines=o.lines.filter(l=>l.name.trim());
   if(!o.lines.length){alert('품목을 하나 이상 입력해주세요');o.lines=[{name:'',brand:'',qty:1,cost:'',price:'',supplier:''}];renderLines();return}
+  for(const l of o.lines){const b=askBrand(l.brand);if(b===null){renderLines();return}l.brand=b}
   // 이름이 같아도 연락처가 다르면 다른 사람일 수 있다. 고객용 사이트에서 남의 주문이 보이지 않게 확인한다.
   const phone=$('#oPhone').value.trim(),dg=s=>(s||'').replace(/\D/g,'');
   const same=DB.customers.filter(x=>x.name===cname);
@@ -67,7 +68,7 @@ function saveOrder(){
   o.customerId=c.id;o.date=$('#oDate').value||todayStr();o.channel=$('#oChannel').value;o.status=$('#oStatus').value;o.promisedDate=$('#oProm').value;o.expectedDate=$('#oExp').value;o.pay=$('#oPay').value;o.ship=$('#oShip').value;o.courier=$('#oCourier').value;o.invoice=$('#oInv').value.trim();o.memo=$('#oMemo').value.trim();
   if(old&&(old.invoice||'')!==o.invoice){delete o.track;delete o.clear}else if(old&&old.courier!==o.courier)delete o.track; // 다른 송장의 내역이 남지 않게
   let added=0;o.lines.forEach(l=>addCode('supplier',l.supplier));
-  o.lines.forEach(l=>{l.name=l.name.trim();l.brand=(l.brand||'').trim();l.qty=num(l.qty)||1;l.cost=num(l.cost);l.price=num(l.price);
+  o.lines.forEach(l=>{l.name=l.name.trim();l.qty=num(l.qty)||1;l.cost=num(l.cost);l.price=num(l.price);
     let it=DB.items.find(x=>x.id===l.itemId)||DB.items.find(x=>x.name===l.name&&(x.brand||'')===l.brand);
     if(!it&&DB.settings.autoRegister){it={id:uid(),name:l.name,brand:l.brand,category:'',cost:l.cost,price:l.price,supplier:l.supplier||'',memo:'',createdAt:todayStr(),auto:true};DB.items.push(it);added++}
     if(it)l.itemId=it.id});

@@ -8,5 +8,6 @@ let h=f('shop/site/index.html')
  .replace('<body>','<body>\n<div class="pv">미리보기 · 제품과 주문은 모두 예시예요</div>')
  .replace('<script src="app/config.js"></script>',js('shop/site/app/config.js'))
  .replace('<script src="app/art.js"></script>',()=>js('shop/site/app/art.js')()+'\n'+js('tools/shop-sample.js')())
+ .replace('<script src="app/brands.js"></script>',js('shop/site/app/brands.js'))
  .replace('<script src="app/shop.js"></script>',js('shop/site/app/shop.js'));
 w(process.argv[2],h);

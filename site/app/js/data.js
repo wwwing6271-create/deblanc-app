@@ -62,13 +62,27 @@ const DEFAULT_TEMPLATES=[
 오래 기다려주셔서 감사합니다. 받아보시고 문의사항 있으시면 연락 주세요.`}
 ];
 function blankDB(){return{customers:[],items:[],orders:[],costs:[],settings:{warnDays:7,autoRegister:true,trackerKey:'',templates:JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),lastBackup:null,codes:defaultCodes(),shop:{chat:'',biz:''}},trash:{orders:[],customers:[],items:[],costs:[]}}}
+let BRAND_FIXED=0; /* 마지막으로 불러올 때 대표 이름으로 맞춘 브랜드 값의 수 */
 let DB=load();
 function normalize(d){const b=blankDB();d.settings=Object.assign(b.settings,d.settings||{});if(!d.settings.codes)d.settings.codes=defaultCodes();if(!d.settings.codes.ship)d.settings.codes.ship=defaultCodes().ship;d.customers=d.customers||[];d.items=d.items||[];d.orders=d.orders||[];d.costs=d.costs||[];
   d.settings.shop=Object.assign({chat:'',biz:''},d.settings.shop||{});
   d.trash=Object.assign({orders:[],customers:[],items:[],costs:[]},d.trash||{});
   if(!d.settings.codes.costcat)d.settings.codes.costcat=defaultCodes().costcat;
   ['orders','customers','items','costs'].forEach(k=>{const del=d[k].filter(x=>x.deleted==='Y');if(del.length){d[k]=d[k].filter(x=>x.deleted!=='Y');d.trash[k].push(...del)}});
+  BRAND_FIXED=unifyBrands(d);
   return d}
+/* 품목·수주에 적힌 브랜드를 공통코드의 대표 이름으로 맞춘다. 공통코드에 없는 브랜드는 지우지 않고 새 코드로 등록한다. */
+function unifyBrands(d){
+  const c=d.settings.codes;if(!c.brand)c.brand=defaultCodes().brand;
+  let index=brandIndex(c.brand),n=0;
+  [...d.items,...d.trash.items,...[...d.orders,...d.trash.orders].flatMap(o=>o.lines||[])].forEach(x=>{
+    const v=String(x.brand||'').trim();if(!v)return;
+    let b=brandFind(v,index);
+    if(!b){b=c.brand.find(y=>y.name===v);if(!b){b={name:v,alias:'',use:true};c.brand.push(b);index=brandIndex(c.brand)}}
+    if(x.brand!==b.name){x.brand=b.name;n++}
+  });
+  return n;
+}
 function load(){return blankDB()} /* 클라우드 버전: 로그인 후 cloud.js가 채운다 */
 function save(){DB.savedAt=new Date().toISOString();cloudSave();renderNav();renderBackupNote()}
 
@@ -81,6 +95,7 @@ function defaultCodes(){return{
   channel:['인스타그램','스레드','블로그','지인/기타'].map(name=>({name,use:true})),
   category:['가방','지갑','신발','의류','주얼리','시계','액세서리'].map(name=>({name,use:true})),
   supplier:[],
+  brand:DEFAULT_BRANDS.map(b=>({...b,use:true})),
   courier:DEFAULT_COURIERS.map(c=>({...c,use:true}))
 }}
 /* 진행상황 유형 도우미 */

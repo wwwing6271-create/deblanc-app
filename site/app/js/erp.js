@@ -16,7 +16,7 @@ function searchPanel(id,fields,state){
     if(x.type==='select')return`<label class="f">${x.label}<select name="${x.k}">${x.options.map(o=>{const[val,lab]=Array.isArray(o)?o:[o,o];return`<option value="${esc(val)}" ${String(v)===String(val)?'selected':''}>${esc(lab)}</option>`}).join('')}</select></label>`;
     if(x.type==='month')return`<label class="f">${x.label}<input type="month" name="${x.k}" value="${esc(v)}"></label>`;
     if(x.type==='daterange')return`<label class="f wide2">${x.label}<span class="range"><input type="date" name="${x.k}From" value="${esc(state[x.k+'From']||'')}"><i>~</i><input type="date" name="${x.k}To" value="${esc(state[x.k+'To']||'')}"></span></label>`;
-    return`<label class="f">${x.label}<input name="${x.k}" value="${esc(v)}" placeholder="${esc(x.ph||'')}" autocomplete="off"></label>`;
+    return`<label class="f">${x.label}<input name="${x.k}" value="${esc(v)}" placeholder="${esc(x.ph||'')}" ${x.list?`list="${x.list}"`:''} autocomplete="off"></label>`;
   };
   return`<form class="search" id="sp_${id}" onsubmit="event.preventDefault();doSearch('${id}')">
     <div class="search-fields">${fields.map(f).join('')}</div>
@@ -75,13 +75,14 @@ const SO_FIELDS=()=>[
   DEL_FIELD
 ];
 function filterOrders(s){
+  const words=lc(s.item).split(/\s+/).filter(Boolean),bi=brandIndex(codeList('brand'));
   return delSrc('orders',s.del??'N').filter(o=>{
     const c=cust(o.customerId);
     if(s.dateFrom&&o.date<s.dateFrom)return false;
     if(s.dateTo&&o.date>s.dateTo)return false;
     if(!has(o.no,s.no))return false;
     if(!has([c?.name,c?.phone,c?.handle].join(' '),s.cust))return false;
-    if(!has(o.lines.map(itemLabel).join(' '),s.item))return false;
+    if(words.length&&!o.lines.some(l=>{const t=lc(itemLabel(l))+' '+brandText(l.brand,bi);return words.every(w=>t.includes(w))}))return false;
     if(!has(o.lines.map(l=>l.supplier||'').join(' '),s.supplier))return false;
     if(s.status==='진행중'?!OPEN_STATUSES.includes(o.status):(s.status&&o.status!==s.status))return false;
     if(s.pay&&o.pay!==s.pay)return false;
@@ -176,7 +177,7 @@ function custDetail(id){
 const SI_DEFAULT=()=>({brand:'',name:'',category:'',supplier:'',auto:'',sold:'',pub:'',del:'N'});
 let SI=SI_DEFAULT();
 const SI_FIELDS=()=>[
-  {k:'brand',label:'브랜드'},
+  {k:'brand',label:'브랜드',list:'dlBrands'},
   {k:'name',label:'품목명'},
   {k:'category',label:'분류',type:'select',options:[['','전체'],...codeNames('category',true)]},
   {k:'supplier',label:'공급처',type:'select',options:[['','전체'],...codeNames('supplier',true)]},
@@ -187,9 +188,9 @@ const SI_FIELDS=()=>[
 ];
 function itemStats(id){const st={qty:0,sales:0,cost:0,orders:0,last:''};DB.orders.filter(o=>!isCancel(o)).forEach(o=>{let hit=false;o.lines.forEach(l=>{if(l.itemId!==id)return;hit=true;st.qty+=num(l.qty);st.sales+=lineSales(l);st.cost+=lineCost(l)});if(hit){st.orders++;if(o.date>st.last)st.last=o.date}});return st}
 function renderItems(){
-  const s=SI;
+  const s=SI,bi=brandIndex(codeList('brand'));
   const rows=delSrc('items',s.del??'N').map(i=>{const{cost:soldCost,...st}=itemStats(i.id);return{...i,...st,soldCost}}).filter(i=>
-    has(i.brand,s.brand)&&has(i.name,s.name)&&has(i.category,s.category)&&has(i.supplier,s.supplier)&&
+    brandHas(i.brand,s.brand,bi)&&has(i.name,s.name)&&has(i.category,s.category)&&has(i.supplier,s.supplier)&&
     (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.sold||(s.sold==='y'?i.qty>0:i.qty===0))&&(!s.pub||(s.pub==='Y')===(i.pub==='Y')));
   const cols=[
     {k:'brand',label:'브랜드'},

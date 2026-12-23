@@ -15,7 +15,7 @@ const PALETTE=['var(--s1)','var(--gold)','#b3aca2','#6e675f','#d9cfbf','#8f7a57'
 
 /* ---------- 자료 만들기 ---------- */
 function dsLines(from,to,keep){
-  const out=[];
+  const out=[],bi=brandIndex(codeList('brand'));
   DB.orders.forEach(o=>{
     if(isCancel(o))return;
     const m=(o.date||'').slice(0,7);
@@ -25,7 +25,7 @@ function dsLines(from,to,keep){
     if(keep&&!keep(o))return;
     o.lines.forEach(l=>{
       if(DS.supplier&&l.supplier!==DS.supplier)return;
-      if(DS.brand&&!has(l.brand,DS.brand))return;
+      if(DS.brand&&!brandHas(l.brand,DS.brand,bi))return;
       out.push(lineObj(o,l));
     });
   });
@@ -153,7 +153,6 @@ function kpiStrip(a,p){
 
 /* ---------- 검색조건 ---------- */
 function dashSearch(){
-  const brands=[...new Set(DB.orders.flatMap(o=>o.lines.map(l=>l.brand)).filter(Boolean))].sort();
   const sel=(k,opts)=>`<select name="${k}">${opts.map(o=>{const[v,l]=Array.isArray(o)?o:[o,o];return`<option value="${esc(v)}" ${DS[k]===v?'selected':''}>${esc(l)}</option>`}).join('')}</select>`;
   const now=ym(new Date());
   const quick=[['이번 달',now,now],['최근 3개월',ymAdd(now,-2),now],['올해',now.slice(0,4)+'-01',now],['최근 12개월',ymAdd(now,-11),now],['작년',(+now.slice(0,4)-1)+'-01',(+now.slice(0,4)-1)+'-12']];
@@ -164,7 +163,7 @@ function dashSearch(){
       <label class="f">판매 채널${sel('channel',[['','전체'],...codeNames('channel',true)])}</label>
       <label class="f">배송 구분${sel('ship',[['','전체'],...codeNames('ship',true)])}</label>
       <label class="f">공급처${sel('supplier',[['','전체'],...codeNames('supplier',true)])}</label>
-      <label class="f">브랜드<input name="brand" list="dlDsBrand" value="${esc(DS.brand)}" placeholder="예: CHANEL" autocomplete="off"><datalist id="dlDsBrand">${brands.map(b=>`<option value="${esc(b)}">`).join('')}</datalist></label>
+      <label class="f">브랜드<input name="brand" list="dlBrands" value="${esc(DS.brand)}" placeholder="예: CHANEL" autocomplete="off"></label>
       <label class="f">기준${sel('metric',[['sales','판매액'],['profit','이익'],['count','주문 건수']])}</label>
     </div>
     <div class="search-btns"><button type="button" onclick="DS=DS_DEFAULT();renderDash()">초기화</button><button class="primary" type="submit">조회</button></div>

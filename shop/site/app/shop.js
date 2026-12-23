@@ -14,6 +14,7 @@ const pic=(p,cat,alt='')=>p?`<img src="${esc(photo(p))}" alt="${esc(alt)}" loadi
 
 /* ---------- 물품 찾기 ---------- */
 let CAT=null,LOADERR=false;
+const BI=brandIndex(DEFAULT_BRANDS); // '디올'로 찾아도 DIOR 제품이 나오게
 const F={q:'',cat:'전체',brand:'',sort:'new'};
 async function loadCatalog(){
   LOADERR=false;find();
@@ -32,7 +33,7 @@ function find(){
   $('#cats').innerHTML=cats.map(c=>`<button data-cat="${esc(c)}" aria-pressed="${c===F.cat}">${esc(c)}</button>`).join('');
   $('#brand').value=F.brand;$('#sort').value=F.sort;if($('#q').value!==F.q)$('#q').value=F.q;
   const w=F.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const l=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${p.brand} ${p.name} ${p.category} ${p.desc}`.toLowerCase().includes(x)));
+  const l=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${brandText(p.brand,BI)} ${p.name} ${p.category} ${p.desc}`.toLowerCase().includes(x)));
   if(F.sort==='name')l.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
   $('#count').textContent=CAT.items.length?`제품 ${l.length}개`:'';
   $('#list').innerHTML=l.length?`<div class="grid">${l.map(p=>`<button class="item" data-item="${esc(p.id)}"><span class="pic">${pic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span>${p.lead?`<span class="ld">예상 납기 ${esc(p.lead)}</span>`:''}</button>`).join('')}</div>`

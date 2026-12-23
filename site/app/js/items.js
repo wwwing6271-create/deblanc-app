@@ -36,7 +36,7 @@ function itemModal(id){
   ITEM_PHOTOS=[...(i.photos||[])];ITEM_NEW_ID=id||uid();
   openModal(`<h2>${id?'품목 수정':'품목 등록'} <button onclick="closeModal()">닫기</button></h2>
   <div class="grid3">
-   <label class="f">브랜드<input id="iBrand" value="${esc(i.brand||'')}" placeholder="예: HERMES"></label>
+   <label class="f">브랜드<input id="iBrand" list="dlBrands" value="${esc(i.brand||'')}" placeholder="목록에서 고르기" onchange="this.value=brandName(this.value)" autocomplete="off"></label>
    <label class="f">품목명<input id="iName" value="${esc(i.name)}"></label>
    <label class="f">분류<input id="iCat" list="dlCategories" value="${esc(i.category||'')}" placeholder="가방, 지갑, 신발..."></label>
    <label class="f">기본 원가<input id="iCost" inputmode="numeric" value="${i.cost===''?'':num(i.cost).toLocaleString('ko-KR')}"></label>
@@ -58,7 +58,8 @@ function itemModal(id){
 function saveItem(id){
   if(PHOTO_BUSY){alert('사진을 올리는 중이에요. 잠시 후 저장해 주세요.');return}
   const name=$('#iName').value.trim();if(!name){alert('품목명을 입력해주세요');return}
-  const v={name,brand:$('#iBrand').value.trim(),category:$('#iCat').value.trim(),cost:num($('#iCost').value),price:num($('#iPrice').value),supplier:$('#iSup').value.trim(),memo:$('#iMemo').value.trim(),auto:false,
+  const brand=askBrand($('#iBrand').value);if(brand===null)return;
+  const v={name,brand,category:$('#iCat').value.trim(),cost:num($('#iCost').value),price:num($('#iPrice').value),supplier:$('#iSup').value.trim(),memo:$('#iMemo').value.trim(),auto:false,
     pub:$('#iPub').checked?'Y':'N',lead:$('#iLead').value.trim(),pubDesc:$('#iPubDesc').value.trim(),photos:ITEM_PHOTOS};
   if(v.pub==='Y'&&DB.items.find(x=>x.id===id)?.pub!=='Y')v.pubAt=nowStamp();
   addCode('supplier',v.supplier);addCode('category',v.category);

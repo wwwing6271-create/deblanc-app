@@ -1,5 +1,5 @@
 /* ================= 공통코드 관리 =================
-   DB.settings.codes = { status, pay, ship, channel, category, supplier, courier }
+   DB.settings.codes = { status, pay, ship, channel, category, supplier, brand, courier }
    - 이름을 바꾸면 이미 입력된 수주·고객·품목의 값도 함께 바뀐다.
    - 쓰고 있는 코드는 삭제 대신 '사용 안 함'으로 숨길 수 있다(기존 자료는 그대로).
 */
@@ -11,6 +11,7 @@ const CODE_GROUPS=[
   {k:'channel',label:'판매 채널',desc:'수주와 고객의 판매 채널이에요.'},
   {k:'category',label:'품목 분류',desc:'품목의 분류예요. 품목 화면 검색조건에도 쓰여요.'},
   {k:'supplier',label:'공급처',desc:'물건을 가져오는 분(바이어·수입처)이에요. 수주나 품목에 새 공급처를 입력하면 자동으로 추가돼요.'},
+  {k:'brand',label:'브랜드',desc:'브랜드마다 대표 이름 하나만 써요. 다른 표기(예: 디올, Dior)로 입력해도 대표 이름(DIOR)으로 저장돼요.'},
   {k:'courier',label:'택배사',desc:'배송조회에 쓰는 택배사예요. 조회 주소의 {no} 자리에 송장번호가 들어가요.'}
 ];
 let CODE_TAB='status';
@@ -27,6 +28,7 @@ function codeUsage(k,name){
     case'channel':return DB.orders.filter(o=>o.channel===name).length+DB.customers.filter(c=>c.channel===name).length;
     case'category':return DB.items.filter(i=>i.category===name).length;
     case'supplier':return DB.items.filter(i=>i.supplier===name).length+DB.orders.reduce((n,o)=>n+o.lines.filter(l=>l.supplier===name).length,0);
+    case'brand':return DB.items.filter(i=>i.brand===name).length+DB.orders.reduce((n,o)=>n+o.lines.filter(l=>l.brand===name).length,0);
     case'courier':return DB.orders.filter(o=>o.courier===name).length;
   }
   return 0;
@@ -43,16 +45,55 @@ function renameCode(k,from,to){
     case'channel':set(ALL('orders'),'channel');set(ALL('customers'),'channel');break;
     case'category':set(ALL('items'),'category');break;
     case'supplier':set(ALL('items'),'supplier');ALL('orders').forEach(o=>set(o.lines,'supplier'));break;
+    case'brand':set(ALL('items'),'brand');ALL('orders').forEach(o=>set(o.lines,'brand'));break;
     case'courier':set(ALL('orders'),'courier');break;
   }
 }
 
+/* ---------- 브랜드 ---------- */
+const brandCode=v=>brandFind(v,brandIndex(codeList('brand')));
+const brandName=v=>brandCode(v)?.name||String(v||'').trim();
+/* 여러 줄을 거를 때는 index를 한 번만 만들어 넘긴다 */
+const brandHas=(brand,q,index)=>has(brand,q)||has(brandText(brand,index),q);
+/* 저장할 때: 대표 이름을 돌려준다. 처음 보는 브랜드는 확인받고 등록하며, 취소하면 null. */
+function askBrand(v){
+  v=String(v||'').trim();if(!v)return'';
+  const b=brandCode(v);if(b)return b.name;
+  if(!confirm(`'${v}'은(는) 공통코드에 없는 브랜드예요. 새 브랜드로 등록할까요?\n\n이미 있는 브랜드의 다른 표기라면 [취소]를 누르고 목록에서 골라주세요.`))return null;
+  codeList('brand').push({name:v,alias:'',use:true});return v;
+}
+function brandSetAliases(b,list){const seen=new Set([brandKey(b.name)]);b.alias=list.filter(a=>{const k=brandKey(a);return k&&!seen.has(k)&&seen.add(k)}).join(', ')}
+function brandMerge(from,to){
+  renameCode('brand',from.name,to.name);
+  const l=codeList('brand');l.splice(l.indexOf(from),1);
+  brandSetAliases(to,[...brandAliases(to),from.name,...brandAliases(from)]);
+}
+const brandMergeOk=(from,to)=>confirm(`'${from.name}'을(를) '${to.name}'(으)로 합칠까요?\n이미 입력된 자료 ${codeUsage('brand',from.name)}건의 브랜드가 '${to.name}'(으)로 바뀌고, 앞으로 '${from.name}'(으)로 입력해도 '${to.name}'(으)로 저장돼요.`);
+function brandRename(x,to,inp){
+  const other=brandFind(to,brandIndex(codeList('brand').filter(b=>b!==x)));
+  if(other){if(!brandMergeOk(x,other)){inp.value=x.name;return}brandMerge(x,other);codesChanged();toast('합쳤어요');return}
+  const n=codeUsage('brand',x.name),from=x.name;
+  if(n&&!confirm(`'${from}'을(를) '${to}'(으)로 바꿀까요?\n이미 입력된 자료 ${n}건의 값도 함께 바뀌어요.`)){inp.value=from;return}
+  renameCode('brand',from,to);x.name=to;brandSetAliases(x,[...brandAliases(x),from]);codesChanged();toast('바꿨어요');
+}
+function brandAlias(i,inp){
+  const x=codeList('brand')[i],keep=[];
+  for(const a of brandAliases({alias:inp.value})){
+    const other=brandFind(a,brandIndex(codeList('brand').filter(b=>b!==x)));
+    if(!other){keep.push(a);continue}
+    if(brandKey(other.name)!==brandKey(a)){toast(`'${a}'은(는) 이미 ${other.name}의 다른 표기예요`);continue}
+    if(brandMergeOk(other,x)){brandMerge(other,x);keep.push(a,...brandAliases(other))}
+  }
+  brandSetAliases(x,keep);codesChanged();
+}
+
 function renderCodes(){
   const g=CODE_GROUPS.find(x=>x.k===CODE_TAB);const list=codeList(CODE_TAB);
-  const extraHead=CODE_TAB==='status'?'<th style="width:150px">유형</th><th>고객 안내 문구용 설명</th>':CODE_TAB==='courier'?'<th style="width:90px">조회 코드</th><th>조회 주소</th>':CODE_TAB==='supplier'?'<th style="width:160px">연락처</th><th>메모</th>':'';
+  const extraHead=CODE_TAB==='status'?'<th style="width:150px">유형</th><th>고객 안내 문구용 설명</th>':CODE_TAB==='courier'?'<th style="width:90px">조회 코드</th><th>조회 주소</th>':CODE_TAB==='supplier'?'<th style="width:160px">연락처</th><th>메모</th>':CODE_TAB==='brand'?'<th>다른 표기 (쉼표로 구분)</th>':'';
   const extraCells=(x,i)=>CODE_TAB==='status'?`<td><select onchange="codeSet(${i},'type',this.value)">${STATUS_TYPES.map(([v,l])=>`<option value="${v}" ${x.type===v?'selected':''}>${l}</option>`).join('')}</select></td><td><input value="${esc(x.desc||'')}" onchange="codeSet(${i},'desc',this.value)"></td>`
     :CODE_TAB==='courier'?`<td><input value="${esc(x.code||'')}" onchange="codeSet(${i},'code',this.value)"></td><td><input value="${esc(x.url||'')}" onchange="codeSet(${i},'url',this.value)" placeholder="https://...{no}"></td>`
-    :CODE_TAB==='supplier'?`<td><input value="${esc(x.contact||'')}" onchange="codeSet(${i},'contact',this.value)"></td><td><input value="${esc(x.memo||'')}" onchange="codeSet(${i},'memo',this.value)"></td>`:'';
+    :CODE_TAB==='supplier'?`<td><input value="${esc(x.contact||'')}" onchange="codeSet(${i},'contact',this.value)"></td><td><input value="${esc(x.memo||'')}" onchange="codeSet(${i},'memo',this.value)"></td>`
+    :CODE_TAB==='brand'?`<td><input value="${esc(x.alias||'')}" onchange="brandAlias(${i},this)" placeholder="예: 디올, 크리스찬 디올"></td>`:'';
   $('#main').innerHTML=`<div class="toolbar"><h2>공통코드</h2><span class="muted small">화면 곳곳의 선택 목록에 쓰이는 값을 관리해요</span></div>
   <div class="codes">
     <div class="code-tabs card">${CODE_GROUPS.map(x=>`<button class="${x.k===CODE_TAB?'on':''}" onclick="CODE_TAB='${x.k}';renderCodes()"><span>${x.label}</span><span class="muted small">${codeList(x.k).length}</span></button>`).join('')}</div>
@@ -67,7 +108,7 @@ function renderCodes(){
         <td>${CODE_TAB==='status'?'<span class="muted small">항상</span>':`<label class="row"><input type="checkbox" ${x.use!==false?'checked':''} onchange="codeSet(${i},'use',this.checked)"></label>`}</td>
         <td><button class="sm danger icon" onclick="codeDel(${i})" title="삭제">×</button></td></tr>`).join('')||`<tr><td colspan="8" class="empty">등록된 코드가 없습니다</td></tr>`}
       </tbody></table></div>
-      <div class="hint">이름을 바꾸면 이미 입력된 자료의 값도 함께 바뀌어요. 쓰고 있는 코드는 지울 수 없고, '사용'을 끄면 새로 입력할 때 목록에서만 숨겨져요.</div>
+      <div class="hint">이름을 바꾸면 이미 입력된 자료의 값도 함께 바뀌어요. 쓰고 있는 코드는 지울 수 없고, '사용'을 끄면 새로 입력할 때 목록에서만 숨겨져요.${CODE_TAB==='brand'?' 두 브랜드를 하나로 합치려면 한쪽 이름을 다른 쪽 이름과 똑같이 바꾸세요.':''}</div>
     </div>
   </div>`;
 }
@@ -76,6 +117,7 @@ function codeSet(i,f,v){codeList(CODE_TAB)[i][f]=typeof v==='string'?v.trim():v;
 function codeRename(i,inp){
   const l=codeList(CODE_TAB),x=l[i],to=inp.value.trim();
   if(!to){toast('이름을 비울 수 없어요');inp.value=x.name;return}
+  if(CODE_TAB==='brand')return brandRename(x,to,inp);
   if(l.some((y,j)=>j!==i&&y.name===to)){toast('같은 이름이 이미 있어요');inp.value=x.name;return}
   const n=codeUsage(CODE_TAB,x.name);
   if(n&&!confirm(`'${x.name}'을(를) '${to}'(으)로 바꿀까요?\n이미 입력된 자료 ${n}건의 값도 함께 바뀌어요.`)){inp.value=x.name;return}
@@ -85,7 +127,9 @@ function codeMove(i,d){const l=codeList(CODE_TAB);const j=i+d;if(j<0||j>=l.lengt
 function codeAdd(){
   const name=prompt('새 코드 이름');if(!name||!name.trim())return;
   const l=codeList(CODE_TAB);if(l.some(x=>x.name===name.trim())){toast('같은 이름이 이미 있어요');return}
+  if(CODE_TAB==='brand'){const b=brandCode(name);if(b){toast(`이미 ${b.name}(으)로 등록돼 있어요`);return}}
   const x={name:name.trim(),use:true};
+  if(CODE_TAB==='brand')x.alias='';
   if(CODE_TAB==='status'){x.type='open';x.desc='';delete x.use}
   if(CODE_TAB==='courier'){x.code='';x.url=''}
   l.push(x);codesChanged();

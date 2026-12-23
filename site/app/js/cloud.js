@@ -109,6 +109,7 @@ async function enterApp(){
   document.body.classList.remove('locked');$('#auth').innerHTML='';
   if(!loginAt())localStorage.setItem(LOGIN_AT_KEY,String(Date.now()));
   renderNav();renderBackupNote();renderCloudNote();render();startIdle();startSync();
+  if(BRAND_FIXED){toast(`브랜드 이름 ${BRAND_FIXED}건을 대표 이름으로 맞췄어요`);BRAND_FIXED=0;save()}
 }
 async function fetchData(){
   const{data,error}=await SB.from('app_data').select('data,version').eq('id','main').maybeSingle();
