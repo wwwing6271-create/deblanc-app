@@ -13,8 +13,8 @@ function orderModal(id,presetCustomer){
     <label class="f">연락처 (새 고객일 때)<input id="oPhone" value="${esc(c?.phone||'')}" placeholder="010-..."></label>
     <label class="f">판매 채널<select id="oChannel">${CHANNELS.map(s=>`<option ${o.channel===s?'selected':''}>${s}</option>`).join('')}</select></label>
   </div>
-  <h3 style="margin-top:16px">품목 <span class="muted small">— 등록된 품목은 이름을 고르면 원가가 자동으로 채워져요. 판매가는 주문마다 입력해 주세요${DB.settings.autoRegister?', 새 품목은 저장할 때 품목에 자동 등록됩니다':''}</span></h3>
-  <div class="lines-wrap" id="oLinesWrap"><table class="lines"><thead><tr><th style="width:24%">품목명</th><th>브랜드</th><th style="width:60px">수량</th><th>원가(개당)</th><th>판매가(개당)</th><th>공급처(가져오는 분)</th><th class="n">이익</th><th></th></tr></thead><tbody id="oLines"></tbody></table></div>
+  <h3 style="margin-top:16px">품목 <span class="muted small">— 등록된 품목은 사진을 보고 고르면 원가가 자동으로 채워져요. 판매가는 주문마다 입력해 주세요${DB.settings.autoRegister?', 새 품목은 저장할 때 품목에 자동 등록됩니다':''}</span></h3>
+  <div class="lines-wrap" id="oLinesWrap"><table class="lines"><thead><tr><th style="width:27%">품목명</th><th style="width:12%">브랜드</th><th style="width:60px">수량</th><th>원가(개당)</th><th>판매가(개당)</th><th>공급처(가져오는 분)</th><th class="n">이익</th><th></th></tr></thead><tbody id="oLines"></tbody></table></div>
   <button class="sm" onclick="addLine()" style="margin-top:6px">+ 품목 추가</button>
   <div class="sum" id="oSum"></div>
   <div class="grid4" style="margin-top:12px">
@@ -33,9 +33,10 @@ function orderModal(id,presetCustomer){
   renderLines();
 }
 function renderLines(){
+  pickClose();
   $('#oLines').innerHTML=EDIT.lines.map((l,i)=>{const p=lineSales(l)-lineCost(l);return`<tr>
-   <td><input list="dlItems" value="${esc(l.name)}" oninput="lineSet(${i},'name',this.value)" onchange="lineItemPick(${i})" placeholder="예: 클래식 플랩백 미디움"></td>
-   <td><input value="${esc(l.brand||'')}" list="dlBrands" oninput="lineSet(${i},'brand',this.value)" onchange="this.value=brandName(this.value);lineSet(${i},'brand',this.value)" placeholder="예: DIOR" autocomplete="off"></td>
+   <td><div class="pk-cell">${lineThumb(i)}<input value="${esc(l.name)}" role="combobox" aria-label="품목명" aria-expanded="false" aria-controls="pickBox" autocomplete="off" oninput="lineName(${i},this.value)" onfocus="pickOpen(${i})" onclick="PICK||pickOpen(${i})" onkeydown="pickKey(event,${i})" onchange="lineItemPick(${i})" onblur="pickClose()" placeholder="예: 클래식 플랩백 미디움"></div></td>
+   <td><input value="${esc(l.brand||'')}" list="dlBrands" oninput="lineSet(${i},'brand',this.value)" onchange="this.value=brandName(this.value);lineSet(${i},'brand',this.value);paintThumb(${i})" placeholder="예: DIOR" autocomplete="off"></td>
    <td><input type="number" min="1" value="${l.qty}" oninput="lineSet(${i},'qty',this.value)"></td>
    <td><input inputmode="numeric" value="${l.cost===''?'':num(l.cost).toLocaleString('ko-KR')}" oninput="lineSet(${i},'cost',this.value)" onblur="this.value=this.value?num(this.value).toLocaleString('ko-KR'):''"></td>
    <td><input inputmode="numeric" value="${l.price===''?'':num(l.price).toLocaleString('ko-KR')}" oninput="lineSet(${i},'price',this.value)" onblur="this.value=this.value?num(this.value).toLocaleString('ko-KR'):''"></td>
@@ -51,8 +52,6 @@ function fitLines(){const w=$('#oLinesWrap'),r=$('#oLines').rows[LINES_MAX],top=
   w.style.maxHeight=Math.ceil(r.getBoundingClientRect().top-w.getBoundingClientRect().top+w.offsetHeight-w.clientHeight)+'px';
   w.scrollTop=top} // 줄을 지우거나 품목을 골라 다시 그려도 보던 자리를 지킨다
 function lineSet(i,k,v){EDIT.lines[i][k]=(k==='cost'||k==='price')?(v===''?'':num(v)):v;if(k!=='name'&&k!=='brand'&&k!=='supplier'){const l=EDIT.lines[i],p=lineSales(l)-lineCost(l);$('#lp'+i).innerHTML=`<span class="${p<0?'neg':'pos'}">${won(p)}</span><div class="small muted">${pct(p,lineSales(l))}</div>`;updSum()}}
-function lineItemPick(i){const l=EDIT.lines[i];const it=DB.items.find(x=>x.name===l.name.trim()&&(!l.brand||x.brand===l.brand))||DB.items.find(x=>x.name===l.name.trim());
-  if(it){l.itemId=it.id;l.brand=it.brand||l.brand;if(l.cost===''||!l.cost)l.cost=num(it.cost);if(!l.supplier)l.supplier=it.supplier||'';renderLines()}}
 function addLine(){EDIT.lines.push({name:'',brand:'',qty:1,cost:'',price:'',supplier:''});renderLines();const w=$('#oLinesWrap');w.scrollTop=w.scrollHeight}
 function updSum(){const s=EDIT.lines.reduce((a,l)=>a+lineSales(l),0),c=EDIT.lines.reduce((a,l)=>a+lineCost(l),0);$('#oSum').innerHTML=`<span>원가 <b>${won(c)}</b></span><span>판매액 <b>${won(s)}</b></span><span>이익 <b class="${s-c<0?'neg':'pos'}">${won(s-c)}</b> (${pct(s-c,s)})</span>`}
 function saveOrder(){
@@ -61,6 +60,8 @@ function saveOrder(){
   o.lines=o.lines.filter(l=>l.name.trim());
   if(!o.lines.length){alert('품목을 하나 이상 입력해주세요');o.lines=[{name:'',brand:'',qty:1,cost:'',price:'',supplier:''}];renderLines();return}
   for(const l of o.lines){const b=askBrand(l.brand);if(b===null){renderLines();return}l.brand=b}
+  const vague=o.lines.findIndex(isVague);
+  if(vague>=0&&!confirm(`'${o.lines[vague].name.trim()}' 이름의 품목이 ${sameNames(o.lines[vague]).length}개 있어서 어느 것인지 알 수 없어요.\n\n확인: 품목과 잇지 않고 이름만 저장\n취소: 돌아가서 사진을 보고 고르기`)){renderLines();$('#oLines').rows[vague].scrollIntoView({block:'nearest'});pickInp(vague).focus();return}
   // 이름이 같아도 연락처가 다르면 다른 사람일 수 있다. 고객용 사이트에서 남의 주문이 보이지 않게 확인한다.
   const phone=$('#oPhone').value.trim(),dg=s=>(s||'').replace(/\D/g,'');
   const same=DB.customers.filter(x=>x.name===cname);
@@ -80,7 +81,8 @@ function saveOrder(){
   markReturn(o,old?.status);
   let added=0;o.lines.forEach(l=>addCode('supplier',l.supplier));
   o.lines.forEach(l=>{l.name=l.name.trim();l.qty=num(l.qty)||1;l.cost=num(l.cost);l.price=num(l.price);
-    let it=DB.items.find(x=>x.id===l.itemId)||DB.items.find(x=>x.name===l.name&&(x.brand||'')===l.brand);
+    if(isVague(l)){delete l.itemId;return} // 같은 이름이 여럿인데 고르지 않은 줄
+    let it=anyItem(l.itemId)||DB.items.find(x=>x.name===l.name&&(x.brand||'')===l.brand);
     if(!it&&DB.settings.autoRegister){it={id:uid(),name:l.name,brand:l.brand,category:'',cost:l.cost,supplier:l.supplier||'',memo:'',createdAt:todayStr(),auto:true};DB.items.push(it);added++}
     if(it)l.itemId=it.id});
   if(o.id){DB.orders[DB.orders.findIndex(x=>x.id===o.id)]=o}else{o.id=uid();o.no=nextOrderNo(o.date);DB.orders.push(o)}

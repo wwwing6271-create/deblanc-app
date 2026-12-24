@@ -33,10 +33,9 @@ function render(){
   ({dash:renderDash,ews:renderEWS,orders:renderOrders,customers:renderCustomers,items:renderItems,banner:renderBanner,costs:renderCosts,ship:renderShip,codes:renderCodes,settings:renderSettings}[TAB]||renderDash)();
 }
 function refreshDatalists(){
-  $('#dlItems').innerHTML=DB.items.map(i=>`<option value="${esc(i.name)}">${esc(i.brand||'')}</option>`).join('');
   const sup=codeNames('supplier');$('#dlCategories').innerHTML=codeNames('category').map(s=>`<option value="${esc(s)}">`).join('');
   $('#dlBrands').innerHTML=codeList('brand').filter(b=>b.use!==false).map(b=>`<option value="${esc(b.name)}">${esc(b.alias||'')}</option>`).join('');
   $('#dlSuppliers').innerHTML=sup.map(s=>`<option value="${esc(s)}">`).join('');
 }
 function openModal(html){$('#modal').classList.remove('wide');$('#modal').innerHTML=html;$('#modalBg').classList.add('on')}
-function closeModal(){$('#modalBg').classList.remove('on')}
+function closeModal(){pickClose();$('#modalBg').classList.remove('on')}
