@@ -552,3 +552,27 @@ a.shop-link:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
 @media (max-width:900px){.bnr{grid-template-columns:minmax(0,1fr);gap:16px}}
 .grid2 .full{grid-column:1/-1}
 #bnMoX[hidden]{display:none}
+
+/* ---------- 품목 담기 ---------- */
+.grid-pic{display:block;width:36px;height:36px;border-radius:var(--radius);overflow:hidden;background:var(--line-2)}
+.grid-pic img,.cart-pic img{width:100%;height:100%;object-fit:cover;display:block}
+table.grid td:has(>.grid-pic),table.grid td:has(>.cart-btn){padding-top:5px;padding-bottom:5px}
+.cart-btn{min-width:62px;justify-content:center}
+.cart-btn.on{background:var(--gold-soft);border-color:var(--gold);color:var(--gold-text)}
+#cartBar{display:none;position:fixed;z-index:9;bottom:20px;left:calc(var(--side) + (100% - var(--side))/2);transform:translateX(-50%);width:min(680px,calc(100% - var(--side) - 48px));align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border:1px solid var(--gold);border-radius:var(--radius);box-shadow:0 14px 36px rgba(31,29,26,.16)}
+body.cart-on:not(.locked) #cartBar{display:flex}
+#cartBar .grow{flex:1}
+body.cart-on main{padding-bottom:120px}
+body.cart-on .toast{bottom:96px}
+.cart-sum{border:0;background:none;padding:0 6px;gap:14px;font-size:14px}
+.cart-sum b{font-size:16px;font-weight:600}
+.cart-pics{display:flex}
+.cart-pic{width:40px;height:40px;border:2px solid var(--surface);border-radius:var(--radius);overflow:hidden;background:var(--line-2)}
+.cart-pic+.cart-pic{margin-left:-12px}
+.cart-list{border-top:1px solid var(--line-2)}
+.cart-row{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line-2)}
+.cart-qty{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2)}
+.cart-qty input{width:64px}
+@media (max-width:900px){#cartBar{left:50%;width:calc(100% - 24px);bottom:12px}}
+@media (max-width:600px){.cart-pic:nth-last-child(n+4){display:none}#cartBar [onclick="cartModal()"]:not(.cart-sum){display:none}.cart-row{flex-wrap:wrap}.cart-row .pk-t{flex-basis:calc(100% - 80px)}.cart-qty{margin-left:78px;flex:1}}
+@media (max-width:600px){.modal .foot{flex-wrap:wrap}.modal .foot button{white-space:nowrap}}

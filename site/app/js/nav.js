@@ -31,6 +31,7 @@ function renderBackupNote(){
 function render(){
   refreshDatalists();
   ({dash:renderDash,ews:renderEWS,orders:renderOrders,customers:renderCustomers,items:renderItems,banner:renderBanner,costs:renderCosts,ship:renderShip,codes:renderCodes,settings:renderSettings}[TAB]||renderDash)();
+  cartSync();
 }
 function refreshDatalists(){
   const sup=codeNames('supplier');$('#dlCategories').innerHTML=codeNames('category').map(s=>`<option value="${esc(s)}">`).join('');

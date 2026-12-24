@@ -233,6 +233,8 @@ function renderItems(){
     brandHas(i.brand,s.brand,bi)&&has(i.name,s.name)&&has(i.category,s.category)&&has(i.supplier,s.supplier)&&
     (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.sold||(s.sold==='y'?i.qty>0:i.qty===0))&&(!s.pub||(s.pub==='Y')===(i.pub==='Y'))&&(!s.best||i.best==='Y'));
   const cols=[
+    {k:'_cart',label:'담기',desc:1,csv:false,val:r=>inCart(r.id)?1:0,render:r=>r.deleted==='Y'?'':cartBtn(r.id)},
+    {k:'_photo',label:'사진',desc:1,csv:false,val:r=>r.photos?.length?1:0,render:r=>`<span class="grid-pic">${thumbBox(r)}</span>`},
     {k:'brand',label:'브랜드'},
     {k:'name',label:'품목명',render:r=>`<b>${esc(r.name)}</b>${r.auto?' <span class="badge b-gray" title="수주 입력 때 자동 등록됨">자동</span>':''}`},
     {k:'category',label:'분류',cls:'small'},
@@ -249,7 +251,7 @@ function renderItems(){
   if(s.del!=='N')cols.push(DEL_COL);
   screen('품목','',searchPanel('items',SI_FIELDS(),SI),
     grid('items',cols,rows,{sort:'brand',dir:1,multi:1,open:id=>inTrash('items',id)?trashModal('items',id):itemDetail(id),
-      actions:`<button class="sm primary" onclick="itemModal()">+ 품목 등록</button><button class="sm" onclick="bulkModal()">폴더째 등록</button><button class="sm" onclick="const id=selected('items','품목');if(id)itemDetail(id)">상세</button><button class="sm" onclick="const id=selected('items','품목');if(id)togglePub(id)">고객 공개·숨김</button><button class="sm" onclick="toggleBest()">베스트 지정·해제</button><button class="sm" onclick="tailModal()">이름 끝 괄호 숫자 정리</button><button class="sm danger" onclick="delSelected('items')">삭제</button>`,
+      actions:`<button class="sm primary" onclick="itemModal()">+ 품목 등록</button><button class="sm" onclick="bulkModal()">폴더째 등록</button><button class="sm" onclick="cartPicks()">선택 담기</button><button class="sm" onclick="const id=selected('items','품목');if(id)itemDetail(id)">상세</button><button class="sm" onclick="const id=selected('items','품목');if(id)togglePub(id)">고객 공개·숨김</button><button class="sm" onclick="toggleBest()">베스트 지정·해제</button><button class="sm" onclick="tailModal()">이름 끝 괄호 숫자 정리</button><button class="sm danger" onclick="delSelected('items')">삭제</button>`,
       sums:{qty:r=>r.reduce((a,x)=>a+x.qty,0),sales:r=>won(r.reduce((a,x)=>a+x.sales,0)),_p:r=>won(r.reduce((a,x)=>a+x.sales-x.soldCost,0))},
       empty:DB.items.length?'조건에 맞는 품목이 없습니다.':'아직 품목이 없습니다. 직접 등록하거나, 수주를 입력하면 자동으로 등록돼요.'}));
   bindGrid('items');
@@ -266,7 +268,7 @@ function itemDetail(id){
   ${hist.length?`<div class="grid-wrap short"><table class="grid"><thead><tr><th>주문일</th><th>고객</th><th class="n">수량</th><th class="n">원가</th><th class="n">판매가</th><th class="n">이익</th><th>진행상황</th></tr></thead><tbody>
   ${hist.map(({o,l})=>`<tr ${IS_TOUCH?'onclick':'ondblclick'}="orderModal('${o.id}')"><td>${fmtDate(o.date)}</td><td>${esc(custName(o.customerId))}</td><td class="n">${l.qty}</td><td class="n">${won(l.cost)}</td><td class="n">${won(l.price)}</td><td class="n">${won(lineSales(l)-lineCost(l))}</td><td><span class="st">${o.status}</span></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">아직 판매 내역이 없습니다</div>'}
   ${odd.length?`<div class="row" style="margin-top:14px"><span class="small muted">수주에 다른 이름으로 적힌 곳이 ${odd.length}곳 있어요: ${esc(oddNames.slice(0,3).join(', '))}${oddNames.length>3?` 외 ${oddNames.length-3}개`:''}</span><button class="sm" onclick="fixOdd('${id}')">지금 품목명으로 맞추기</button></div>`:''}
-  <div class="foot"><button class="danger" onclick="delItem('${id}')">삭제</button><div class="grow"></div><button class="primary" onclick="itemModal('${id}')">정보 수정</button></div>`);
+  <div class="foot"><button class="danger" onclick="delItem('${id}')">삭제</button><div class="grow"></div><button onclick="itemModal('${id}')">정보 수정</button><button onclick="cartFromDetail('${id}')">${inCart(id)?'담은 목록에서 빼기':'담기'}</button><button class="primary" onclick="itemOrder('${id}')">이 품목으로 수주 등록</button></div>`);
 }
 
 /* ---------- 검색 실행·초기화 ---------- */

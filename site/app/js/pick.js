@@ -11,7 +11,7 @@ const isVague=l=>!anyItem(l.itemId)&&sameNames(l).length>1;
 /* 줄에 이어진 품목. 번호가 없는 예전 줄은 이름과 브랜드가 같은 품목이 하나뿐일 때만 그 품목으로 본다. */
 function lineItem(l){const it=anyItem(l.itemId);if(it)return it;const s=sameNames(l);return s.length===1&&(s[0].brand||'')===(l.brand||'')?s[0]:undefined}
 
-const thumbBox=it=>it?.photos?.length?`<img src="${esc(thumbUrl(it.photos[0]))}" alt="">`:'';
+const thumbBox=it=>it?.photos?.length?`<img src="${esc(thumbUrl(it.photos[0]))}" alt="" loading="lazy">`:'';
 function lineThumb(i){const l=EDIT.lines[i],it=lineItem(l),vague=isVague(l);
   const tip=vague?'같은 이름의 품목이 여러 개예요. 눌러서 사진으로 골라 주세요':it?`${itemLabel(it)}${it.photos?.length?'':' (등록된 사진 없음)'}`:'품목 고르기';
   return`<button type="button" class="pk-th${vague?' ask':''}" tabindex="-1" title="${esc(tip)}" aria-label="${esc(tip)}" onmousedown="event.preventDefault()" onclick="pickInp(${i}).focus();pickOpen(${i})">${vague?'?':thumbBox(it)}</button>`}
