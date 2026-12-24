@@ -14,7 +14,7 @@ function orderModal(id,presetCustomer){
     <label class="f">판매 채널<select id="oChannel">${CHANNELS.map(s=>`<option ${o.channel===s?'selected':''}>${s}</option>`).join('')}</select></label>
   </div>
   <h3 style="margin-top:16px">품목 <span class="muted small">— 등록된 품목은 이름을 고르면 원가가 자동으로 채워져요. 판매가는 주문마다 입력해 주세요${DB.settings.autoRegister?', 새 품목은 저장할 때 품목에 자동 등록됩니다':''}</span></h3>
-  <div style="overflow-x:auto"><table class="lines"><thead><tr><th style="width:24%">품목명</th><th>브랜드</th><th style="width:60px">수량</th><th>원가(개당)</th><th>판매가(개당)</th><th>공급처(가져오는 분)</th><th class="n">이익</th><th></th></tr></thead><tbody id="oLines"></tbody></table></div>
+  <div class="lines-wrap" id="oLinesWrap"><table class="lines"><thead><tr><th style="width:24%">품목명</th><th>브랜드</th><th style="width:60px">수량</th><th>원가(개당)</th><th>판매가(개당)</th><th>공급처(가져오는 분)</th><th class="n">이익</th><th></th></tr></thead><tbody id="oLines"></tbody></table></div>
   <button class="sm" onclick="addLine()" style="margin-top:6px">+ 품목 추가</button>
   <div class="sum" id="oSum"></div>
   <div class="grid4" style="margin-top:12px">
@@ -42,12 +42,18 @@ function renderLines(){
    <td><input list="dlSuppliers" value="${esc(l.supplier||'')}" oninput="lineSet(${i},'supplier',this.value)"></td>
    <td class="n" id="lp${i}"><span class="${p<0?'neg':'pos'}">${won(p)}</span><div class="small muted">${pct(p,lineSales(l))}</div></td>
    <td>${EDIT.lines.length>1?`<button class="sm danger" onclick="EDIT.lines.splice(${i},1);renderLines()">×</button>`:''}</td></tr>`}).join('');
-  updSum();
+  fitLines();updSum();
 }
+/* 품목이 5칸을 넘으면 창이 길어지지 않게 품목 영역을 5칸 높이로 두고 그 안에서 스크롤한다 */
+const LINES_MAX=5;
+function fitLines(){const w=$('#oLinesWrap'),r=$('#oLines').rows[LINES_MAX],top=w.scrollTop;w.style.maxHeight='';w.classList.toggle('scroll',!!r);
+  if(!r)return;
+  w.style.maxHeight=Math.ceil(r.getBoundingClientRect().top-w.getBoundingClientRect().top+w.offsetHeight-w.clientHeight)+'px';
+  w.scrollTop=top} // 줄을 지우거나 품목을 골라 다시 그려도 보던 자리를 지킨다
 function lineSet(i,k,v){EDIT.lines[i][k]=(k==='cost'||k==='price')?(v===''?'':num(v)):v;if(k!=='name'&&k!=='brand'&&k!=='supplier'){const l=EDIT.lines[i],p=lineSales(l)-lineCost(l);$('#lp'+i).innerHTML=`<span class="${p<0?'neg':'pos'}">${won(p)}</span><div class="small muted">${pct(p,lineSales(l))}</div>`;updSum()}}
 function lineItemPick(i){const l=EDIT.lines[i];const it=DB.items.find(x=>x.name===l.name.trim()&&(!l.brand||x.brand===l.brand))||DB.items.find(x=>x.name===l.name.trim());
   if(it){l.itemId=it.id;l.brand=it.brand||l.brand;if(l.cost===''||!l.cost)l.cost=num(it.cost);if(!l.supplier)l.supplier=it.supplier||'';renderLines()}}
-function addLine(){EDIT.lines.push({name:'',brand:'',qty:1,cost:'',price:'',supplier:''});renderLines()}
+function addLine(){EDIT.lines.push({name:'',brand:'',qty:1,cost:'',price:'',supplier:''});renderLines();const w=$('#oLinesWrap');w.scrollTop=w.scrollHeight}
 function updSum(){const s=EDIT.lines.reduce((a,l)=>a+lineSales(l),0),c=EDIT.lines.reduce((a,l)=>a+lineCost(l),0);$('#oSum').innerHTML=`<span>원가 <b>${won(c)}</b></span><span>판매액 <b>${won(s)}</b></span><span>이익 <b class="${s-c<0?'neg':'pos'}">${won(s-c)}</b> (${pct(s-c,s)})</span>`}
 function saveOrder(){
   const o=EDIT;const cname=$('#oCust').value.trim();
