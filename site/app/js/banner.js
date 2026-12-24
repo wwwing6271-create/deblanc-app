@@ -2,13 +2,14 @@
    배너는 DB.settings.shop.banners에 순서대로 둔다. 사진은 품목 사진과 같은 보관함의 banner 폴더에 올리고 경로만 저장한다.
    고객용 사이트에는 서버 함수 shop_banners(setup/6_배너_설정.sql)가 '보이기'인 배너만 내보낸다. */
 const BANNER_MAX=6,BANNER_PC=[2400,670],BANNER_MO=[1200,1500];
+const bannerSize=mo=>{const[w,h]=mo?BANNER_MO:BANNER_PC;return`가로 ${w} × 세로 ${h}`}; // 권장 사진 크기(픽셀)
 let BN=null,BN_BUSY=''; // BN: 수정 창에서 고치는 중인 배너
 const bannerList=()=>DB.settings.shop.banners;
 const bannerLinks=()=>[['','버튼 없음'],['list','제품 목록'],['order','내 주문 조회'],...codeNames('category').map(c=>['cat:'+c,'분류: '+c]),...codeList('brand').filter(b=>b.use!==false).map(b=>['brand:'+b.name,'브랜드: '+b.name])];
 /* 고객 화면과 같은 비율로 줄여 보여준다 */
 function bannerView(b,mo){
   const p=mo?b.photoM||b.photo:b.photo;
-  return`<div class="bnv ${mo?'mo':''} ${mo&&p&&!b.photoM?'no':''} ${b.tone==='light'?'light':''} ${b.pos==='center'?'mid':''}">${p?`<img src="${esc(photoUrl(p))}" alt="">`:'<span class="muted">사진을 넣으면 여기에 보여요</span>'}
+  return`<div class="bnv ${mo?'mo':''} ${mo&&p&&!b.photoM?'no':''} ${b.tone==='light'?'light':''} ${b.pos==='center'?'mid':''}">${p?`<img src="${esc(photoUrl(p))}" alt="">`:`<div class="em"><strong>${bannerSize(mo)}</strong>픽셀 크기의 사진이 알맞아요</div>`}
     ${p&&(b.title||b.sub||b.btn)?`<div class="tx"><b>${esc(b.title).replace(/\n/g,'<br>')}</b>${b.sub?`<span>${esc(b.sub)}</span>`:''}${b.link&&b.btn?`<i>${esc(b.btn)}</i>`:''}</div>`:''}</div>`;
 }
 function renderBanner(){
@@ -44,13 +45,13 @@ function bannerModal(id){
    <label class="f">글 위치${sel('pos',[['left','왼쪽'],['center','가운데']])}</label>
    <label class="f full">사진 설명 (사진에 글이 들어 있을 때, 화면을 읽어 주는 기능용)<input maxlength="100" value="${esc(BN.alt)}" oninput="bannerSet('alt',this.value)" placeholder="예: 연말 감사 이벤트 12월 24일까지"></label>
   </div>
-  <div class="hint">사진 안에 이미 글이 들어 있으면 큰 글과 작은 글을 비우고 버튼을 '버튼 없음'으로 두세요. PC용은 가로 ${BANNER_PC[0]} × 세로 ${BANNER_PC[1]}, 휴대폰용은 가로 ${BANNER_MO[0]} × 세로 ${BANNER_MO[1]} 비율이 알맞아요. 휴대폰용을 따로 넣지 않으면 휴대폰에서는 PC용 사진 전체가 작게 보이고 글은 사진 아래에 놓여요.</div>
+  <div class="hint">사진 안에 이미 글이 들어 있으면 큰 글과 작은 글을 비우고 버튼을 '버튼 없음'으로 두세요. 큰 화면에서는 위아래가 조금 잘릴 수 있으니 중요한 부분은 사진 가운데에 두세요. 휴대폰용을 따로 넣지 않으면 휴대폰에서는 PC용 사진 전체가 작게 보이고 글은 사진 아래에 놓여요.</div>
   <div class="foot"><button onclick="closeModal()">취소</button><button class="primary" onclick="bannerSave()">저장</button></div>`);
   $('#modal').classList.add('wide');bannerDraw();
 }
 function bannerSet(k,v){BN[k]=v;bannerDraw()}
 function bannerDraw(note){
-  $('#bnView').innerHTML=`<div><span class="small muted">PC</span>${bannerView(BN)}</div><div><span class="small muted">휴대폰</span>${bannerView(BN,true)}</div>`;
+  $('#bnView').innerHTML=`<div><span class="small">PC용${BN.photo?` · 알맞은 크기 ${bannerSize()}`:''}</span>${bannerView(BN)}</div><div><span class="small">휴대폰용 (선택)${BN.photo||BN.photoM?` · ${bannerSize(true)}`:''}</span>${bannerView(BN,true)}</div>`;
   $('#bnMoX').hidden=!BN.photoM;if(note!=null)$('#bnNote').textContent=note;
 }
 async function bannerPhoto(k,inp){
