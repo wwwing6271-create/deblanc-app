@@ -13,7 +13,8 @@
 <link rel="stylesheet" href="app/style.css">
 </head>
 <body>
-<header><div class="wrap"><a class="logo" href="#find">DEBLANC</a><nav aria-label="메뉴"><a href="#find">물품 찾기</a><a href="#order">내 주문 조회</a></nav></div></header>
+<aside class="strip" id="strip" aria-label="중요 공지" hidden></aside>
+<header><div class="wrap"><a class="logo" href="#find">DEBLANC</a><nav aria-label="메뉴"><a href="#find">물품 찾기</a><a href="#order">내 주문 조회</a><a href="#notice" id="ntMenu" hidden>공지사항</a></nav></div></header>
 <main>
 <section id="vFind">
  <section class="bn" id="bn" aria-roledescription="넘김 배너" aria-label="소식" hidden></section>
@@ -33,6 +34,7 @@
   <p class="fine">입력하신 정보는 주문을 찾는 데만 사용해요. 결과에 주소, 연락처, 결제금액은 표시하지 않아요.</p></form></div></div>
  <div id="res" hidden></div>
 </section>
+<section id="vNotice" hidden></section>
 </main>
 <footer><div class="wrap"><span class="logo">DEBLANC</span><p id="biz" hidden></p><button id="pvOpen">개인정보 처리 안내</button></div></footer>
 <dialog id="dlg" aria-labelledby="dName"></dialog>
@@ -44,6 +46,7 @@
 <script src="app/brands.js"></script>
 <script src="app/banner.js"></script>
 <script src="app/best.js"></script>
+<script src="app/notice.js"></script>
 <script src="app/shop.js"></script>
 </body>
 </html>

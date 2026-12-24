@@ -4,7 +4,7 @@ const NAV_GROUPS=[
   ['',[['dash','대시보드']]],
   ['주문·배송',[['orders','수주'],['ews','납기 EWS'],['ship','배송조회']]],
   ['고객·품목',[['customers','고객'],['items','품목']]],
-  ['운영 관리',[['costs','고정비'],['codes','공통코드'],['banner','고객 사이트 배너'],['settings','설정·백업']]],
+  ['운영 관리',[['costs','고정비'],['codes','공통코드'],['banner','고객 사이트 배너'],['notice','고객 사이트 공지'],['settings','설정·백업']]],
 ];
 const TABS=NAV_GROUPS.flatMap(g=>g[1]);
 let TAB=location.hash.slice(1)||'dash';
@@ -30,7 +30,7 @@ function renderBackupNote(){
 }
 function render(){
   refreshDatalists();
-  ({dash:renderDash,ews:renderEWS,orders:renderOrders,customers:renderCustomers,items:renderItems,banner:renderBanner,costs:renderCosts,ship:renderShip,codes:renderCodes,settings:renderSettings}[TAB]||renderDash)();
+  ({dash:renderDash,ews:renderEWS,orders:renderOrders,customers:renderCustomers,items:renderItems,banner:renderBanner,notice:renderNotice,costs:renderCosts,ship:renderShip,codes:renderCodes,settings:renderSettings}[TAB]||renderDash)();
   cartSync();
 }
 function refreshDatalists(){

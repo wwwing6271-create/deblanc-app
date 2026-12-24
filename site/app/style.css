@@ -576,3 +576,11 @@ body.cart-on .toast{bottom:96px}
 @media (max-width:900px){#cartBar{left:50%;width:calc(100% - 24px);bottom:12px}}
 @media (max-width:600px){.cart-pic:nth-last-child(n+4){display:none}#cartBar [onclick="cartModal()"]:not(.cart-sum){display:none}.cart-row{flex-wrap:wrap}.cart-row .pk-t{flex-basis:calc(100% - 80px)}.cart-qty{margin-left:78px;flex:1}}
 @media (max-width:600px){.modal .foot{flex-wrap:wrap}.modal .foot button{white-space:nowrap}}
+/* 고객 사이트 공지 */
+.ntr{display:grid;grid-template-columns:200px minmax(0,1fr);gap:26px;align-items:center}.ntr.off .ntp{opacity:.45}.ntr p{margin:6px 0 0}.ntr .row:last-child{margin-top:14px}.ntt{font-size:15px}
+.ntb{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.ntp{display:grid;place-items:center;aspect-ratio:4/3;overflow:hidden;background:var(--gold-soft)}.ntp img{display:block;width:100%;height:100%;min-height:0;object-fit:cover}
+.nte{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:28px;align-items:start}.nte .grid2{align-items:end}
+.ntc{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer}.ntc input{margin-top:4px}.ntc small{display:block;margin-top:4px;font-size:12px}
+@media (max-width:800px){.nte{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){.ntr{grid-template-columns:minmax(0,1fr);gap:16px}}

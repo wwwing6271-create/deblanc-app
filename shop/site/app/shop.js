@@ -1,4 +1,4 @@
-/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql, 베스트는 setup/7_베스트_설정.sql */
+/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql, 베스트는 setup/7_베스트_설정.sql, 공지는 setup/8_공지_설정.sql */
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -300,7 +300,8 @@ document.addEventListener('click',e=>{
   else if(b.id==='chat')navigator.clipboard?.writeText(d.t).catch(()=>{}); // 링크는 그대로 열린다
   else if(b.id==='copy')navigator.clipboard.writeText(d.t).then(()=>b.textContent='복사했어요',()=>b.textContent=d.t);
 });
-function route(){const v=location.hash==='#order'?'order':'find';$('#vFind').hidden=v!=='find';$('#vOrder').hidden=v!=='order';
+const drawNotice=notices({el:$('#vNotice'),strip:$('#strip'),menu:$('#ntMenu'),load:()=>rpc('shop_notices'),photo,esc,ico});
+function route(){const v=location.hash==='#order'?'order':/^#notice(\/|$)/.test(location.hash)?'notice':'find';$('#vFind').hidden=v!=='find';$('#vOrder').hidden=v!=='order';$('#vNotice').hidden=v!=='notice';if(v==='notice')drawNotice();
   document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0)}
 addEventListener('hashchange',route);
 order();route();loadCatalog().then(loadLikes);

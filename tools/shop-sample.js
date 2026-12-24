@@ -21,6 +21,10 @@ let miss=0;
 window.SHOP_MOCK=async(fn,a)=>{
   if(fn==='shop_catalog')return{chat:'',biz:'사업자 정보가 표시될 자리',items};
   if(fn==='shop_banners')return[];
+  if(fn==='shop_notices')return[
+    {id:'n1',title:'연말연시 휴무 안내',top:true,date:day(0),photo:'sample/p1.jpg',body:'12월 31일부터 1월 3일까지 쉬어요.\n\n쉬는 동안 남겨주신 문의는 1월 4일부터 차례로 답해 드려요.\n주문하신 물건의 배송과 통관 상태는 쉬는 동안에도 내 주문 조회에서 확인하실 수 있어요.\n\n새해 복 많이 받으세요.'},
+    {id:'n2',title:'12월 주문 마감일 안내',top:true,date:day(-4),photo:'',body:'올해 주문은 12월 28일 오후 6시까지 받아요.\n그 뒤에 주시는 주문은 1월 4일부터 진행해요.'},
+    {id:'n3',title:'겨울 가방 새로 들어왔어요',top:false,date:day(-15),photo:'sample/p3.jpg',body:'이번 겨울에 어울리는 가방을 목록에 올렸어요. 물품 찾기에서 천천히 둘러보세요.'}];
   if(fn==='shop_best')return['p4','p1','p5','p2','p0','p7','p6','p3','p11','p14','p17','p22'];
   if(fn==='shop_likes')return{counts:{...likes},mine:[...mine]};
   if(fn==='shop_like'){if(a.p_on!==mine.has(a.p_item)){likes[a.p_item]+=a.p_on?1:-1;mine[a.p_on?'add':'delete'](a.p_item)}return{ok:true,n:likes[a.p_item]}}
