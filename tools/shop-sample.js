@@ -18,7 +18,7 @@ const likes=Object.fromEntries(items.map((p,i)=>[p.id,[24,17,0,9,31,3,12,8,0,5,1
 let miss=0;
 window.SHOP_MOCK=async(fn,a)=>{
   if(fn==='shop_catalog')return{chat:'',biz:'사업자 정보가 표시될 자리',items};
-  if(fn==='shop_likes')return{counts:likes,mine:[...mine]};
+  if(fn==='shop_likes')return{counts:{...likes},mine:[...mine]};
   if(fn==='shop_like'){if(a.p_on!==mine.has(a.p_item)){likes[a.p_item]+=a.p_on?1:-1;mine[a.p_on?'add':'delete'](a.p_item)}return{ok:true,n:likes[a.p_item]}}
   if(fn==='refresh')return new Promise(r=>setTimeout(r,1500));
   if(miss>=5)return{ok:false,reason:'locked'};

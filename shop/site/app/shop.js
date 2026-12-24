@@ -225,6 +225,7 @@ $('#brand').addEventListener('change',e=>{F.brand=e.target.value;find()});
 $('#sort').addEventListener('change',e=>{F.sort=e.target.value;find()});
 document.addEventListener('click',e=>{
   if(e.target===$('#dlg'))return $('#dlg').close();
+  if(e.target===$('#privacy'))return $('#privacy').close();
   if(e.target===$('#zoom'))return $('#zoom').close();
   if(e.target.closest('#zv')){if(Z.moved)Z.moved=false;else if(e.target.id==='zi')zoomToggle(e.clientX,e.clientY);else $('#zoom').close();return}
   if(e.target.matches('#big img'))return zoomOpen();
@@ -241,6 +242,8 @@ document.addEventListener('click',e=>{
   else if(b.id==='reset'){Object.assign(F,{q:'',cat:'전체',brand:''});find()}
   else if(b.id==='reload')loadCatalog().then(loadLikes);
   else if(b.id==='again'){RES=null;clearTimeout(LIVE_T);$('#nm').value=$('#ph').value='';err('');order();$('#nm').focus()}
+  else if(b.id==='pvOpen')$('#privacy').showModal();
+  else if(b.id==='pvClose')$('#privacy').close();
   else if(b.id==='close')$('#dlg').close();
   else if(b.id==='chat')navigator.clipboard?.writeText(d.t).catch(()=>{}); // 링크는 그대로 열린다
   else if(b.id==='copy')navigator.clipboard.writeText(d.t).then(()=>b.textContent='복사했어요',()=>b.textContent=d.t);
