@@ -13,14 +13,13 @@
 <link rel="stylesheet" href="app/style.css">
 </head>
 <body>
-<header><div class="wrap"><a class="logo" href="#find">DEBLANC</a><nav aria-label="메뉴"><a href="#find">물품 찾기</a><a href="#order">내 주문 조회</a></nav>
- <label class="find" for="q"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/></svg><input id="q" type="search" placeholder="브랜드, 제품 이름으로 찾기" aria-label="제품 검색" autocomplete="off"></label></div></header>
+<header><div class="wrap"><a class="logo" href="#find">DEBLANC</a><nav aria-label="메뉴"><a href="#find">물품 찾기</a><a href="#order">내 주문 조회</a></nav></div></header>
 <main>
 <section id="vFind">
  <section class="bn" id="bn" aria-roledescription="넘김 배너" aria-label="소식" hidden></section>
  <div class="wrap"><h1 id="listTop">제품</h1></div>
  <div class="wrap"><div class="tools"><div class="chips" id="cats" role="group" aria-label="분류"></div>
- <label class="find find2" for="q2"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/></svg><input id="q2" type="search" placeholder="목록에서 찾기" aria-label="목록에서 제품 찾기" autocomplete="off"></label><div class="sel"><select id="brand" aria-label="브랜드"></select><select id="sort" aria-label="정렬"></select></div></div>
+ <label class="find" for="q"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/></svg><input id="q" type="search" placeholder="목록에서 찾기" aria-label="목록에서 제품 찾기" autocomplete="off"></label><div class="sel"><select id="brand" aria-label="브랜드"></select><select id="sort" aria-label="정렬"></select></div></div>
  <p class="fine" id="count" role="status"></p><div id="list"></div></div>
  <div class="duo"><div class="wrap"><div><h2>찾는 제품이 목록에 없으신가요</h2><p>브랜드와 제품 이름을 알려주시면 구할 수 있는지 확인해 드려요.</p><button class="more" id="askNew">문의 문구 복사하기</button></div>
  <div><h2>주문하신 물건을 기다리고 계신가요</h2><p>이름과 휴대전화번호로 배송과 통관 상태를 바로 확인하실 수 있어요.</p><a class="more" href="#order">내 주문 조회</a></div></div></div>
