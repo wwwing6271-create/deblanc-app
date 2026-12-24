@@ -10,8 +10,9 @@ async function rpc(fn,args={}){
 }
 const photo=p=>/^data:image\//.test(p)?p:`${CONFIG.SUPABASE_URL}/storage/v1/object/public/item-photos/${p.split('/').map(encodeURIComponent).join('/')}`;
 const small=p=>photo(p.replace(/_t\.jpg$/,'_s.jpg')); // 작은 사진이 함께 올라간 것만 작은 사진을 쓴다(관리 사이트 items.js와 같은 규칙)
+const mid=p=>photo(p.replace(/_2k_t\.jpg$/,'_2k_m.jpg')); // 목록과 상품 창에는 중간 사진, 확대할 때만 큰 사진
 const kind=c=>/지갑/.test(c)?'wallet':/신발|슈즈/.test(c)?'shoe':/액세서리|스카프|의류/.test(c)?'scarf':/백팩/.test(c)?'pack':'flap';
-const pic=(p,cat,alt='')=>p?`<img src="${esc(photo(p))}" alt="${esc(alt)}" loading="lazy">`:art(kind(cat||''),'#bfae95');
+const pic=(p,cat,alt='')=>p?`<img src="${esc(mid(p))}" data-full="${esc(photo(p))}" alt="${esc(alt)}" loading="lazy">`:art(kind(cat||''),'#bfae95');
 
 const ico=(d,x='')=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${x}<path d="${d}"/></svg>`;
 const LENS=ico('M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6','<circle cx="10.5" cy="10.5" r="7"/>');
@@ -108,7 +109,7 @@ function bannerGo(link){
 function detail(id){
   const p=CAT.items.find(x=>x.id===id);if(!p)return;
   const ask=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 가격 문의드려요.`;
-  $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${p.photos.length>1?`<div class="thumbs">${p.photos.map((x,i)=>`<button data-ph="${i}" aria-pressed="${!i}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>
+  $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${p.photos.length>1?`<div class="thumbs">${p.photos.map((x,i)=>`<button data-ph="${i}" aria-pressed="${!i}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" data-full="${esc(photo(x))}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>
   <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><div class="ph"><p class="big">가격 문의</p>${heartBtn(p)}</div>${p.desc?`<p>${esc(p.desc)}</p>`:''}
   ${p.category?`<dl><dt>분류</dt><dd>${esc(p.category)}</dd></dl>`:''}
   <p class="fine">${CAT.chat?'누르면 문의 문구가 복사되고 카카오톡 오픈채팅방이 열려요. 채팅방에 붙여넣어 보내주세요.':'아래 문구를 복사해 주문하시던 채널로 보내주세요.'}</p>
@@ -127,6 +128,9 @@ function askNew(b){
   navigator.clipboard.writeText(t).then(()=>say(CAT?.chat?'문의 문구를 복사했어요. 채팅방에 붙여넣어 주세요.':'문의 문구를 복사했어요. 주문하시던 채널로 보내주세요.'),()=>b.textContent=t);
   if(CAT?.chat)window.open(CAT.chat,'_blank','noopener');
 }
+
+/* 중간·작은 사진 파일이 없으면(백업에서 되살린 경우 등) 큰 사진으로 바꿔 보여준다 */
+addEventListener('error',e=>{const i=e.target;if(i instanceof HTMLImageElement&&i.dataset.full&&i.src!==i.dataset.full)i.src=i.dataset.full},true);
 
 /* ---------- 사진 크게 보기 ---------- */
 const Z={p:null,i:0,on:false,moved:false}; // on: 한 번 더 확대한 상태

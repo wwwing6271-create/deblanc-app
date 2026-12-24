@@ -11,20 +11,24 @@ function renderPhotos(){
     <div class="row">${i?`<button class="sm" onclick="ITEM_PHOTOS.unshift(ITEM_PHOTOS.splice(${i},1)[0]);renderPhotos()">대표로</button>`:'<span class="small muted">대표 사진</span>'}<button class="sm danger" onclick="ITEM_PHOTOS.splice(${i},1);renderPhotos()">빼기</button></div></div>`).join('')
     +(ITEM_PHOTOS.length<PHOTO_MAX?`<label class="btn"><span id="iProg">${PHOTO_BUSY?'올리는 중...':'+ 사진 추가'}</span><input type="file" id="iFile" accept="image/*" multiple style="display:none" onchange="addPhotos(this.files)" ${PHOTO_BUSY?'disabled':''}></label>`:'');
 }
-async function shrinkPhoto(f,max=1200){
+async function shrinkPhoto(f,max){
   const b=await createImageBitmap(f);const k=Math.min(1,max/Math.max(b.width,b.height));
   const c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
   const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);b.close();
   return c; // 새로 그리면서 촬영 위치 같은 사진 속 정보도 함께 빠진다
 }
-/* 사진 한 장을 큰 사진(_t.jpg)과 작은 사진(_s.jpg)으로 줄여서 올린다. 품목에는 큰 사진 경로만 저장한다.
+/* 사진 한 장을 세 크기로 줄여서 올린다. 품목에는 큰 사진 경로만 저장한다.
+   큰 사진(_2k_t.jpg, 확대해서 볼 때) · 중간 사진(_2k_m.jpg, 고객용 목록과 상품 창) · 작은 사진(_2k_s.jpg)
    결과: {path} 올림 / {bad} 열 수 없는 사진 / {error} 올리기 실패 */
+const PHOTO_BIG=2000,PHOTO_MID=1200,PHOTO_SMALL=240;
+/* 보관함은 한 장에 2MB까지라, 무늬가 복잡해서 넘는 사진만 화질을 조금씩 낮춘다 */
+async function photoBlob(c,q){let b;for(const k of[1,.92,.82,.7,.5]){b=await new Promise(r=>c.toBlob(r,'image/jpeg',q*k));if(b.size<2e6)break}return b}
 async function putPhoto(id,f){
-  let big,small;try{big=await shrinkPhoto(f);if(!PREVIEW)small=await shrinkPhoto(big,240)}catch(e){return{bad:true}}
+  let big,mid,small;try{big=await shrinkPhoto(f,PHOTO_BIG);if(!PREVIEW){mid=await shrinkPhoto(big,PHOTO_MID);small=await shrinkPhoto(mid,PHOTO_SMALL)}}catch(e){return{bad:true}}
   if(PREVIEW)return{path:big.toDataURL('image/jpeg',.85)};
-  const base=`${id}/${uid()}`;
+  const base=`${id}/${uid()}_2k`;
   const up=async(c,path,q)=>{
-    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q));
+    const blob=await photoBlob(c,q);
     for(let n=0;;n++){
       const{error}=await SB.storage.from('item-photos').upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000'});
       if(!error||(n&&/exists/i.test(error.message)))return''; // 다시 시도했더니 이미 있으면 처음에 올라간 것
@@ -32,7 +36,7 @@ async function putPhoto(id,f){
       await new Promise(r=>setTimeout(r,1000)); // 잠깐 끊긴 것일 수 있어 한 번만 다시
     }
   };
-  const errs=await Promise.all([up(big,base+'_t.jpg',.85),up(small,base+'_s.jpg',.75)]),error=errs.find(Boolean);
+  const errs=await Promise.all([up(big,base+'_t.jpg',.85),up(mid,base+'_m.jpg',.85),up(small,base+'_s.jpg',.75)]),error=errs.find(Boolean);
   return error?{error}:{path:base+'_t.jpg'};
 }
 /* 여러 장을 4장씩 동시에 올리고 고른 순서대로 결과를 돌려준다. 하나라도 올리기에 실패하면 새로 시작하지 않는다.
