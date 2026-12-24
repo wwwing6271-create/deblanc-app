@@ -1,6 +1,6 @@
 /* 공지사항: 관리 사이트에서 올린 공지를 목록과 한 건씩 보여주고, 중요한 공지는 맨 위 한 줄에도 보인다.
-   보이는 공지가 없거나 서버 설정 전이면 메뉴와 맨 위 한 줄을 보이지 않는다. */
-function notices({el,strip,menu,load,photo,esc,ico}){
+   메뉴는 공지가 없어도 늘 보이고, 맨 위 한 줄은 보일 공지가 있을 때만 나온다. */
+function notices({el,strip,load,photo,esc,ico}){
   let list=null,failed=false,closed=[];
   try{closed=JSON.parse(localStorage.getItem('dbl_notice'))||[]}catch(e){}
   if(!Array.isArray(closed))closed=[];
@@ -23,7 +23,7 @@ function notices({el,strip,menu,load,photo,esc,ico}){
     try{localStorage.setItem('dbl_notice',JSON.stringify(closed))}catch(e){}
     top();
   });
-  load().then(r=>{list=Array.isArray(r)?r:[]},()=>{failed=true}).then(()=>{menu.hidden=!list?.length;top();draw()});
+  load().then(r=>{list=Array.isArray(r)?r:[]},()=>{failed=true}).then(()=>{top();draw()});
   draw();
   return draw;
 }

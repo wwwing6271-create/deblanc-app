@@ -12,7 +12,7 @@ function renderNotice(){
   $('#main').innerHTML=`<h2>고객 사이트 공지</h2>
   <div class="card"><div class="row"><p class="small muted" style="margin:0;flex:1 1 320px">휴무나 주문 마감 같은 소식을 고객용 사이트의 공지사항에 올려요. 중요한 공지는 사이트 맨 위 한 줄에도 보이게 할 수 있어요. 바꾸면 고객이 사이트를 새로 열 때부터 보여요.</p>
    <button class="primary" onclick="noticeModal()">+ 공지 추가</button></div></div>
-  ${l.length?'':'<div class="card"><p style="margin:0">아직 올린 공지가 없어요. 보이는 공지가 없는 동안에는 고객용 사이트에 공지사항 메뉴가 나오지 않아요.</p></div>'}
+  ${l.length?'':'<div class="card"><p style="margin:0">아직 올린 공지가 없어요. 고객용 사이트의 공지사항 메뉴에는 "지금은 올라온 공지가 없어요"라고 보여요.</p></div>'}
   ${l.map(n=>{const s=noticeState(n),[c,t]=NOTICE_BADGE[s];return`<div class="card ntr ${s==='on'?'':'off'}"><div class="ntp">${n.photo||richFirst(n.body)?`<img src="${esc(photoUrl(n.photo||richFirst(n.body)))}" alt="">`:'<span class="small muted">이미지 없음</span>'}</div><div>
     <div class="row"><b class="ntt">${esc(n.title)}</b><span class="badge ${c}">${t}</span>${n.top==='Y'&&s!=='end'&&s!=='off'?`<span class="small muted">${n===strip?'지금 맨 위 한 줄에 보여요':s==='wait'?'시작하면 맨 위 한 줄에 보여요':'더 최근 공지가 맨 위 한 줄에 있어요'}</span>`:''}</div>
     <p class="small muted">${fmtDate(n.from)}부터 ${n.to?fmtDate(n.to)+'까지':'계속'}</p>${n.body?`<p class="ntb">${esc(richText(n.body))}</p>`:''}

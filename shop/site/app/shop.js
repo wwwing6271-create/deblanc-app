@@ -301,7 +301,7 @@ document.addEventListener('click',e=>{
   else if(b.id==='chat')navigator.clipboard?.writeText(d.t).catch(()=>{}); // 링크는 그대로 열린다
   else if(b.id==='copy')navigator.clipboard.writeText(d.t).then(()=>b.textContent='복사했어요',()=>b.textContent=d.t);
 });
-const drawNotice=notices({el:$('#vNotice'),strip:$('#strip'),menu:$('#ntMenu'),load:()=>rpc('shop_notices'),photo,esc,ico});
+const drawNotice=notices({el:$('#vNotice'),strip:$('#strip'),load:()=>rpc('shop_notices'),photo,esc,ico});
 function route(){const v=location.hash==='#order'?'order':/^#notice(\/|$)/.test(location.hash)?'notice':'find';$('#vFind').hidden=v!=='find';$('#vOrder').hidden=v!=='order';$('#vNotice').hidden=v!=='notice';if(v==='notice')drawNotice();
   document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0)}
 addEventListener('hashchange',route);
