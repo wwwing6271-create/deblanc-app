@@ -23,7 +23,7 @@ const HEART='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
 let LIKE=null,VISITOR='';const LIKING=new Set();
 try{VISITOR=localStorage.getItem('dbl_visitor')||''}catch(e){}
 async function loadLikes(){
-  try{const r=await rpc('shop_likes',{p_visitor:VISITOR||null});LIKE={n:r.counts,mine:new Set(r.mine)};hearts()}catch(e){}
+  try{const r=await rpc('shop_likes',{p_visitor:VISITOR||null});LIKE={n:r.counts,mine:new Set(r.mine)};if(!$('#sort [value=like]'))$('#sort').add(new Option('좋아요순','like'),1);hearts()}catch(e){}
 }
 const heartBtn=p=>`<button class="hrt" data-like="${esc(p.id)}" hidden></button>`;
 function hearts(){ // 화면에 있는 하트 버튼을 지금 숫자로 맞춘다
@@ -84,6 +84,7 @@ function find(){
   const w=F.q.toLowerCase().split(/\s+/).filter(Boolean);
   const l=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${brandText(p.brand,BI)} ${p.name} ${p.category} ${p.desc}`.toLowerCase().includes(x)));
   if(F.sort==='name')l.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
+  if(F.sort==='like')l.sort((a,b)=>(LIKE.n[b.id]||0)-(LIKE.n[a.id]||0)); // 하트 수가 같으면 최근 등록순 그대로
   const key=JSON.stringify([F.q,F.cat,F.brand,F.sort]);if(key!==F.key){F.key=key;F.page=1} // 조건이 바뀌면 첫 쪽부터
   const size=cols()*ROWS,n=Math.max(1,Math.ceil(l.length/size));F.page=Math.min(F.page,n);F.size=size;
   // 베스트: 고른 분류와 브랜드 안에서만. 글자로 찾을 때는 브랜드 이름으로 찾은 경우에만 보인다. 둘째 쪽부터는 목록만
