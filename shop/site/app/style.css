@@ -56,8 +56,8 @@ nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--ink);font-weight:60
 #list{--cols:6;padding-bottom:88px} /* 한 줄의 개수. 쪽을 나눌 때도 이 값을 읽는다 */
 .grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:44px 20px}
 /* 쪽 번호 */
-.pages{display:flex;justify-content:center;align-items:flex-start;gap:4px;margin-top:64px;font-variant-numeric:lining-nums tabular-nums}
-.pages div{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}.pages button{flex:none;display:grid;place-items:center;min-width:44px;height:44px;padding:0;border:0;background:none;color:var(--ink2)}
+.pages{display:flex;justify-content:center;align-items:center;gap:4px;margin-top:64px;font-variant-numeric:lining-nums tabular-nums}
+.pages div{display:flex;gap:4px}.pages button{flex:none;display:grid;place-items:center;min-width:44px;height:44px;padding:0;border:0;background:none;color:var(--ink2)}
 .pages button{border-bottom:1px solid transparent}.pages button:hover:enabled{color:var(--ink)}.pages button:disabled{opacity:.3;cursor:default}
 .pages [aria-current]{color:var(--ink);font-weight:600;border-color:var(--gold)}.pages svg{width:20px;height:20px;stroke-width:1.4}
 /* 베스트: 왼쪽에 제목과 버튼, 오른쪽에서 목록보다 큰 사진이 한 칸씩 굴러간다 */
@@ -134,7 +134,7 @@ dialog::backdrop{background:rgba(31,29,26,.5)}
 .dt .big{font-size:24px;font-weight:600}.dt .btn{width:100%}
 @media(max-width:1100px){#list{--cols:4}.best{--n:3;grid-template-columns:minmax(0,1fr) minmax(0,4fr)}}
 @media(max-width:900px){#list{--cols:3}.orders{grid-template-columns:1fr 1fr}.ask .wrap{grid-template-columns:minmax(0,1fr);gap:28px;min-height:0}.logs{gap:40px 32px}}
-@media(max-width:640px){#list{--cols:2}.grid{gap:28px 12px}.pages{gap:0;margin-top:44px}.pages div{gap:4px 0}.pages button{min-width:30px}
+@media(max-width:640px){#list{--cols:2}.grid{gap:28px 12px}.pages{gap:0;margin-top:44px}.pages>button{min-width:32px}.pages div{flex:0 1 auto;gap:0}.pages div button{flex:0 1 36px;min-width:0}
 .best{--n:1.7;grid-template-columns:minmax(0,1fr);gap:16px;margin:0 0 28px;padding-bottom:30px}.bt-hd{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:0}.bt-hd h2{padding:0}.bt-hd p{grid-area:2/1;margin-top:2px}.bt-nav{grid-area:1/2/3/3;margin:0 -10px 0 0}.bt-hd span{display:inline}.bt-bar,.still .bt-nav{display:none}.best.still{--n:2}.still .bt-view{margin-right:0}
 .bt-view{margin-right:calc(-1*max(5vw,16px))}.bt-track{gap:12px}.bt-track .item{flex-basis:calc((100% - 12px)/var(--n))}
 header .wrap{grid-template-columns:minmax(0,1fr);gap:0;padding-block:10px 12px}header .logo{grid-area:1/1;justify-self:center;font-size:26px}nav{grid-area:2/1;justify-content:center}
