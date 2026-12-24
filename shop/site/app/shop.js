@@ -68,12 +68,11 @@ $('#sort').innerHTML='<option value="new">최근 등록순</option><option value
 $('#brand').innerHTML='<option value="">모든 브랜드</option>';
 const card=p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${pic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}</div>`;
 const showBest=bestRoll({el:$('#best'),esc,ico,card});
-/* 쪽 번호: 처음, 끝, 지금 쪽의 앞뒤만 보이고 사이는 줄인다 */
+/* 쪽 번호: 줄이지 않고 모두 보인다. 폭이 모자라면 화살표 사이에서 다음 줄로 넘어간다 */
 function pager(at,n){
   if(n<2)return'';
-  const near=n<=7?[...Array(n).keys()].map(i=>i+1):[...new Set([1,...[at-1,at,at+1].map(i=>Math.min(n-1,Math.max(2,i))),...(at<4?[2,3,4]:[]),...(at>n-3?[n-3,n-2,n-1]:[]),n])].sort((a,b)=>a-b);
   const go=(p,t,label)=>`<button data-page="${p}" aria-label="${label}" ${p<1||p>n?'disabled':''}>${t}</button>`;
-  return`<nav class="pages" aria-label="제품 목록 쪽">${go(at-1,ico('M15 4l-8 8 8 8'),'이전 쪽')}${near.map((p,i)=>`${i&&p-near[i-1]>1?'<span>…</span>':''}<button data-page="${p}" aria-label="${p}쪽" ${p===at?'aria-current="page"':''}>${p}</button>`).join('')}${go(at+1,ico('M9 4l8 8-8 8'),'다음 쪽')}</nav>`;
+  return`<nav class="pages" aria-label="제품 목록 쪽">${go(at-1,ico('M15 4l-8 8 8 8'),'이전 쪽')}<div>${Array.from({length:n},(_,i)=>i+1).map(p=>`<button data-page="${p}" aria-label="${p}쪽" ${p===at?'aria-current="page"':''}>${p}</button>`).join('')}</div>${go(at+1,ico('M9 4l8 8-8 8'),'다음 쪽')}</nav>`;
 }
 function find(){
   if(!F.q.trim())document.body.classList.remove('below');
