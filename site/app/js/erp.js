@@ -2,9 +2,10 @@
    공통 부품
    - searchPanel(id, fields, state): 위쪽 검색조건. [조회]나 Enter로 검색, [초기화]로 기본값.
    - grid(id, cols, rows, opt): 아래쪽 조회 표. 제목 클릭 정렬, 클릭 선택, 더블클릭 상세(터치 기기는 한 번 탭).
+     opt.multi를 켜면 Ctrl+클릭(하나씩 더하고 빼기)과 Shift+클릭(사이 모두)으로 여러 행을 고른다.
 */
 const IS_TOUCH=matchMedia('(pointer:coarse)').matches;
-const GRIDS={};   // id -> {cols,rows,opt,sort,dir,sel}
+const GRIDS={};   // id -> {cols,rows,opt,sort,dir,picks(고른 행 id),anchor(Shift 범위의 시작 행)}
 const lc=s=>String(s??'').toLowerCase();
 const has=(hay,q)=>!q||lc(hay).includes(lc(q).trim());
 const monthsAgo=n=>{const d=new Date();d.setMonth(d.getMonth()-n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -30,23 +31,59 @@ function readSearch(id,state){
 
 /* ---------- 조회 표 ---------- */
 function grid(id,cols,rows,opt={}){
-  const g=GRIDS[id]=Object.assign(GRIDS[id]||{sort:opt.sort||null,dir:opt.dir||-1,sel:null},{cols,rows,opt});
+  const g=GRIDS[id]=Object.assign(GRIDS[id]||{sort:opt.sort||null,dir:opt.dir||-1},{cols,rows,opt});
+  const ids=new Set(rows.map(r=>r.id));g.picks=new Set([...g.picks||[]].filter(x=>ids.has(x))); // 화면에서 사라진 행은 선택에서도 뺀다
   if(g.sort){const c=cols.find(c=>c.k===g.sort);if(c){const v=c.val||(r=>r[c.k]);rows.sort((a,b)=>{const x=v(a),y=v(b);return g.dir*(x>y?1:x<y?-1:0)})}}
   const head=cols.map(c=>`<th class="${c.n?'n':''}" style="${c.w?'width:'+c.w:''}" onclick="sortGrid('${id}','${c.k}')">${c.label}${g.sort===c.k?`<span class="arr">${g.dir<0?'▼':'▲'}</span>`:''}</th>`).join('');
-  const body=rows.map(r=>`<tr data-id="${esc(r.id)}" class="${g.sel===r.id?'sel':''} ${opt.rowCls?opt.rowCls(r):''}">${cols.map(c=>`<td class="${c.n?'n':''} ${c.cls||''}">${c.render?c.render(r):esc(r[c.k]??'')}</td>`).join('')}</tr>`).join('');
+  const body=rows.map(r=>`<tr data-id="${esc(r.id)}" class="${g.picks.has(r.id)?'sel':''} ${opt.rowCls?opt.rowCls(r):''}">${cols.map(c=>`<td class="${c.n?'n':''} ${c.cls||''}">${c.render?c.render(r):esc(r[c.k]??'')}</td>`).join('')}</tr>`).join('');
   const sums=opt.sums?`<tfoot><tr>${cols.map((c,i)=>`<td class="${c.n?'n':''}">${i===0?(opt.sumLabel||'합계'):(opt.sums[c.k]?opt.sums[c.k](rows):'')}</td>`).join('')}</tr></tfoot>`:'';
-  return`<div class="grid-bar"><span class="cnt-label">조회 결과 <b>${rows.length.toLocaleString('ko-KR')}</b>건</span><span class="hint-dbl">${IS_TOUCH?'행을 누르면 상세 보기':'행을 더블클릭하면 상세 보기'}</span><div class="grow"></div>${opt.actions||''}<button class="sm" onclick="gridCSV('${id}')">엑셀(CSV)</button></div>
+  return`<div class="grid-bar"><span class="cnt-label">조회 결과 <b>${rows.length.toLocaleString('ko-KR')}</b>건</span><span class="cnt-label" id="picks_${id}">${picksText(g)}</span><span class="hint-dbl">${IS_TOUCH?'행을 누르면 상세 보기':'더블클릭하면 상세 보기'+(opt.multi?' · Ctrl나 Shift를 누르고 클릭하면 여러 개 선택':'')}</span><div class="grow"></div>${opt.actions||''}<button class="sm" onclick="gridCSV('${id}')">엑셀(CSV)</button></div>
   <div class="grid-wrap">${rows.length?`<table class="grid" id="grid_${id}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${sums}</table>`:`<div class="empty">${opt.empty||'조건에 맞는 자료가 없습니다'}</div>`}</div>`;
 }
+const picksText=g=>g.picks.size>1?`선택 <b>${g.picks.size.toLocaleString('ko-KR')}</b>건`:'';
+function pickRow(g,id,add,range){
+  const at=range?g.rows.findIndex(r=>r.id===g.anchor):-1;
+  if(at>=0){
+    const to=g.rows.findIndex(r=>r.id===id);if(!add)g.picks.clear();
+    g.rows.slice(Math.min(at,to),Math.max(at,to)+1).forEach(r=>g.picks.add(r.id));return;
+  }
+  if(add&&g.picks.has(id))g.picks.delete(id);else{if(!add)g.picks.clear();g.picks.add(id)}
+  g.anchor=id;
+}
 function bindGrid(id){
-  const t=$('#grid_'+id);if(!t)return;const g=GRIDS[id];
-  t.tBodies[0].addEventListener('click',e=>{const tr=e.target.closest('tr');if(!tr)return;
-    t.querySelectorAll('tr.sel').forEach(x=>x.classList.remove('sel'));tr.classList.add('sel');g.sel=tr.dataset.id;
-    if(IS_TOUCH)g.opt.open(tr.dataset.id)});
-  t.tBodies[0].addEventListener('dblclick',e=>{const tr=e.target.closest('tr');if(tr){window.getSelection()?.removeAllRanges();g.opt.open(tr.dataset.id)}});
+  const t=$('#grid_'+id);if(!t)return;const g=GRIDS[id],b=t.tBodies[0];
+  const keys=e=>({add:!!g.opt.multi&&(e.ctrlKey||e.metaKey),range:!!g.opt.multi&&e.shiftKey});
+  b.addEventListener('mousedown',e=>{const k=keys(e);if(k.add||k.range)e.preventDefault()}); // 글자가 파랗게 선택되지 않게
+  b.addEventListener('click',e=>{const tr=e.target.closest('tr');if(!tr)return;
+    const k=keys(e);pickRow(g,tr.dataset.id,k.add,k.range);
+    [...b.rows].forEach(x=>x.classList.toggle('sel',g.picks.has(x.dataset.id)));$('#picks_'+id).innerHTML=picksText(g);
+    if(IS_TOUCH&&!k.add&&!k.range)g.opt.open(tr.dataset.id)});
+  b.addEventListener('dblclick',e=>{const tr=e.target.closest('tr'),k=keys(e);if(tr&&!k.add&&!k.range){window.getSelection()?.removeAllRanges();g.opt.open(tr.dataset.id)}});
 }
 function sortGrid(id,k){const g=GRIDS[id];if(g.sort===k)g.dir*=-1;else{g.sort=k;g.dir=1}g.opt?.rerender?g.opt.rerender():render()}
-function selected(id,what){const g=GRIDS[id];if(!g?.sel){toast(`먼저 표에서 ${what||'행'}을 선택하세요`);return null}return g.sel}
+function selected(id,what){
+  const p=[...GRIDS[id]?.picks||[]];
+  if(!p.length){toast(`먼저 표에서 ${what||'행'}을 선택하세요`);return null}
+  if(p.length>1){toast('이 버튼은 하나만 선택했을 때 쓸 수 있어요');return null}
+  return p[0];
+}
+/* 고른 행을 한꺼번에 삭제 표시한다(복원 가능). 하나만 골랐으면 원래 하나씩 지우던 확인 창을 그대로 쓴다. */
+function delSelected(kind){
+  const what=KIND_NAME[kind],picks=GRIDS[kind].picks,unit=kind==='customers'?'명':kind==='orders'?'건':'개';
+  if(!picks.size){toast(`먼저 표에서 삭제할 행을 선택하세요`);return}
+  if(picks.size===1)return{orders:delOrder,customers:delCust,items:delItem,costs:delCost}[kind]([...picks][0]);
+  const live=DB[kind].filter(x=>picks.has(x.id));
+  if(!live.length){toast(`선택한 ${what} 모두 이미 삭제됐어요`);return}
+  const names=a=>a.slice(0,5).map(x=>'· '+(kind==='orders'?`${x.no} (${custName(x.customerId)})`:kind==='items'?itemLabel(x):x.name)).join('\n')+(a.length>5?`\n· 외 ${a.length-5}${unit}`:'');
+  const busy=kind==='customers'?new Set(DB.orders.map(o=>o.customerId)):new Set(); // 주문이 있는 고객은 지우지 않는다
+  const kept=live.filter(x=>busy.has(x.id)),list=live.filter(x=>!busy.has(x.id));
+  if(!list.length){alert(`선택한 고객 ${kept.length}명은 모두 주문이 있어 삭제할 수 없어요. 주문을 먼저 삭제해주세요.`);return}
+  if(!confirm([`선택한 ${what} ${list.length}${unit}${unit==='개'?'를':'을'} 삭제할까요?`,names(list),
+    kept.length?`주문이 있어 삭제하지 않는 고객 ${kept.length}명\n${names(kept)}`:'',
+    (kind==='items'?'이미 입력한 수주 기록은 그대로 남아요.\n':'')+`삭제한 ${what} 자료는 '삭제 여부 Y'로 조회해서 복원할 수 있어요.`].filter(Boolean).join('\n\n')))return;
+  list.forEach(x=>softDelete(kind,x.id));
+  save();render();toast(`${what} ${list.length}${unit} 삭제했어요`);
+}
 function gridCSV(id){
   const g=GRIDS[id];if(!g)return;
   const cols=g.cols.filter(c=>c.csv!==false);
@@ -112,8 +149,8 @@ function renderOrders(){
   ];
   if(SO.del!=='N')cols.push(DEL_COL);
   screen('수주','검색조건을 넣고 조회하세요',searchPanel('orders',SO_FIELDS(),SO),
-    grid('orders',cols,rows,{rowCls:r=>isCancel(r)?'off':'',sort:'date',dir:-1,open:id=>inTrash('orders',id)?trashModal('orders',id):orderModal(id),
-      actions:`<button class="sm primary" onclick="orderModal()">+ 수주 입력</button><button class="sm" onclick="const id=selected('orders','수주');if(id)orderModal(id)">상세</button><button class="sm" onclick="const id=selected('orders','수주');if(id)returnOrder(id)">반품</button><button class="sm danger" onclick="const id=selected('orders','수주');if(id)delOrder(id)">삭제</button>`,
+    grid('orders',cols,rows,{rowCls:r=>isCancel(r)?'off':'',sort:'date',dir:-1,multi:1,open:id=>inTrash('orders',id)?trashModal('orders',id):orderModal(id),
+      actions:`<button class="sm primary" onclick="orderModal()">+ 수주 입력</button><button class="sm" onclick="const id=selected('orders','수주');if(id)orderModal(id)">상세</button><button class="sm" onclick="const id=selected('orders','수주');if(id)returnOrder(id)">반품</button><button class="sm danger" onclick="delSelected('orders')">삭제</button>`,
       sumLabel:rows.some(isCancel)?'합계 <span class="small muted">취소·반품 제외</span>':'',sums:Object.fromEntries(Object.entries({_cost:r=>won(r.reduce((s,x)=>s+x._cost,0)),_sales:r=>won(r.reduce((s,x)=>s+x._sales,0)),_profit:r=>won(r.reduce((s,x)=>s+x._sales-x._cost,0)),_margin:r=>{const s=r.reduce((a,x)=>a+x._sales,0);return pct(s-r.reduce((a,x)=>a+x._cost,0),s)}}).map(([k,f])=>[k,r=>f(r.filter(x=>!isCancel(x)))])),
       empty:DB.orders.length?'조건에 맞는 수주가 없습니다. 검색조건을 바꾸거나 [초기화]를 눌러보세요.':'아직 수주가 없습니다. [+ 수주 입력]으로 시작하세요.'}));
   bindGrid('orders');
@@ -154,8 +191,8 @@ function renderCustomers(){
   ];
   if(s.del!=='N')cols.push(DEL_COL);
   screen('고객','',searchPanel('customers',SC_FIELDS(),SC),
-    grid('customers',cols,rows,{sort:'last',dir:-1,open:id=>inTrash('customers',id)?trashModal('customers',id):custDetail(id),
-      actions:`<button class="sm primary" onclick="custModal()">+ 고객 등록</button><button class="sm" onclick="const id=selected('customers','고객');if(id)custDetail(id)">상세</button><button class="sm danger" onclick="const id=selected('customers','고객');if(id)delCust(id)">삭제</button>`,
+    grid('customers',cols,rows,{sort:'last',dir:-1,multi:1,open:id=>inTrash('customers',id)?trashModal('customers',id):custDetail(id),
+      actions:`<button class="sm primary" onclick="custModal()">+ 고객 등록</button><button class="sm" onclick="const id=selected('customers','고객');if(id)custDetail(id)">상세</button><button class="sm danger" onclick="delSelected('customers')">삭제</button>`,
       sums:{n:r=>r.reduce((a,x)=>a+x.n,0),total:r=>won(r.reduce((a,x)=>a+x.total,0)),profit:r=>won(r.reduce((a,x)=>a+x.profit,0))},
       empty:DB.customers.length?'조건에 맞는 고객이 없습니다.':'아직 고객이 없습니다. 수주를 입력하면 자동으로 등록돼요.'}));
   bindGrid('customers');
@@ -206,8 +243,8 @@ function renderItems(){
   ];
   if(s.del!=='N')cols.push(DEL_COL);
   screen('품목','',searchPanel('items',SI_FIELDS(),SI),
-    grid('items',cols,rows,{sort:'brand',dir:1,open:id=>inTrash('items',id)?trashModal('items',id):itemDetail(id),
-      actions:`<button class="sm primary" onclick="itemModal()">+ 품목 등록</button><button class="sm" onclick="bulkModal()">폴더째 등록</button><button class="sm" onclick="const id=selected('items','품목');if(id)itemDetail(id)">상세</button><button class="sm" onclick="const id=selected('items','품목');if(id)togglePub(id)">고객 공개·숨김</button><button class="sm danger" onclick="const id=selected('items','품목');if(id)delItem(id)">삭제</button>`,
+    grid('items',cols,rows,{sort:'brand',dir:1,multi:1,open:id=>inTrash('items',id)?trashModal('items',id):itemDetail(id),
+      actions:`<button class="sm primary" onclick="itemModal()">+ 품목 등록</button><button class="sm" onclick="bulkModal()">폴더째 등록</button><button class="sm" onclick="const id=selected('items','품목');if(id)itemDetail(id)">상세</button><button class="sm" onclick="const id=selected('items','품목');if(id)togglePub(id)">고객 공개·숨김</button><button class="sm danger" onclick="delSelected('items')">삭제</button>`,
       sums:{qty:r=>r.reduce((a,x)=>a+x.qty,0),sales:r=>won(r.reduce((a,x)=>a+x.sales,0)),_p:r=>won(r.reduce((a,x)=>a+x.sales-x.soldCost,0))},
       empty:DB.items.length?'조건에 맞는 품목이 없습니다.':'아직 품목이 없습니다. 직접 등록하거나, 수주를 입력하면 자동으로 등록돼요.'}));
   bindGrid('items');
@@ -228,5 +265,5 @@ function itemDetail(id){
 
 /* ---------- 검색 실행·초기화 ---------- */
 const SEARCH={orders:{get:()=>SO,reset:()=>{SO=SO_DEFAULT()}},customers:{get:()=>SC,reset:()=>{SC=SC_DEFAULT()}},items:{get:()=>SI,reset:()=>{SI=SI_DEFAULT()}}};
-function doSearch(id){readSearch(id,SEARCH[id].get());if(GRIDS[id])GRIDS[id].sel=null;render()}
-function resetSearch(id){SEARCH[id].reset();if(GRIDS[id])GRIDS[id].sel=null;render()}
+function doSearch(id){readSearch(id,SEARCH[id].get());GRIDS[id]?.picks.clear();render()}
+function resetSearch(id){SEARCH[id].reset();GRIDS[id]?.picks.clear();render()}
