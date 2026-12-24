@@ -2,6 +2,9 @@
 # 건너뛰기(ignore)는 실제로는 저장소 맨 위 netlify.toml의 명령이 쓰인다. 바꿀 때는 두 곳을 함께 고친다.
 [build]
   publish = "site"
+  # 고객용 사이트의 상품 링크(/p/품목 번호) 기능. Base directory 기준이라 shop/netlify/edge-functions를 가리킨다.
+  # 적지 않으면 Netlify가 이 폴더를 찾지 못한다(2026-12-24 확인). 관리 사이트에는 이 폴더가 없어 아무 일도 하지 않는다.
+  edge_functions = "netlify/edge-functions"
   # shop 폴더가 바뀌지 않은 푸시는 건너뛰어 크레딧을 아낀다
   # (첫 배포에서는 이전 배포 값이 비어 있거나 같을 수 있어, 그때는 건너뛰지 않고 배포한다)
   ignore = "test -n \"$CACHED_COMMIT_REF\" && test \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
