@@ -205,6 +205,8 @@ main .toolbar h2{margin:0 12px 0 0!important}
 .search-fields .wide2{grid-column:span 2}
 .search-fields input,.search-fields select{width:100%;padding:7px 9px;font-size:13px!important}
 .range{display:flex;align-items:center;gap:6px}.range i{font-style:normal;color:var(--text3)}.range input{min-width:0}
+.search-fields .f:has(>.chk){display:flex;flex-direction:column;gap:6px;font-size:11px;letter-spacing:.04em;color:var(--text2)}
+.search-fields .chk{display:flex;align-items:center;gap:8px;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:var(--radius);font-size:13px;letter-spacing:0;color:var(--text);cursor:pointer}.search-fields .chk:hover{border-color:var(--gold)}.search-fields .chk input{width:15px;margin:0;padding:0}
 .search-btns{display:flex;gap:8px}
 .search-btns button{min-width:76px;justify-content:center}
 .grid-card{padding:18px 20px 20px}

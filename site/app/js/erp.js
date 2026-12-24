@@ -15,6 +15,7 @@ function searchPanel(id,fields,state){
   const f=x=>{
     const v=state[x.k]??'';
     if(x.type==='select')return`<label class="f">${x.label}<select name="${x.k}">${x.options.map(o=>{const[val,lab]=Array.isArray(o)?o:[o,o];return`<option value="${esc(val)}" ${String(v)===String(val)?'selected':''}>${esc(lab)}</option>`}).join('')}</select></label>`;
+    if(x.type==='check')return`<div class="f">${x.label}<label class="chk"><input type="checkbox" name="${x.k}" value="Y" ${v==='Y'?'checked':''}> ${x.text}</label></div>`;
     if(x.type==='month')return`<label class="f">${x.label}<input type="month" name="${x.k}" value="${esc(v)}"></label>`;
     if(x.type==='daterange')return`<label class="f wide2">${x.label}<span class="range"><input type="date" name="${x.k}From" value="${esc(state[x.k+'From']||'')}"><i>~</i><input type="date" name="${x.k}To" value="${esc(state[x.k+'To']||'')}"></span></label>`;
     return`<label class="f">${x.label}<input name="${x.k}" value="${esc(v)}" placeholder="${esc(x.ph||'')}" ${x.list?`list="${x.list}"`:''} autocomplete="off"></label>`;
@@ -26,7 +27,7 @@ function searchPanel(id,fields,state){
 }
 function readSearch(id,state){
   const fm=$('#sp_'+id);if(!fm)return;
-  fm.querySelectorAll('input,select').forEach(el=>{state[el.name]=el.value});
+  fm.querySelectorAll('input,select').forEach(el=>{state[el.name]=el.type==='checkbox'&&!el.checked?'':el.value});
 }
 
 /* ---------- 조회 표 ---------- */
@@ -221,7 +222,7 @@ const SI_FIELDS=()=>[
   {k:'auto',label:'등록 방식',type:'select',options:[['','전체'],['auto','수주에서 자동 등록'],['manual','직접 등록']]},
   {k:'sold',label:'판매 실적',type:'select',options:[['','전체'],['y','판매 있음'],['n','판매 없음']]},
   {k:'pub',label:'고객 공개',type:'select',options:[['','전체'],['Y','공개'],['N','비공개']]},
-  {k:'best',label:'베스트',type:'select',options:[['','전체'],['Y','베스트'],['N','베스트 아님']]},
+  {k:'best',label:'베스트',type:'check',text:'베스트만 보기'},
   DEL_FIELD
 ];
 function itemStats(id){const st={qty:0,sales:0,cost:0,orders:0,last:''};DB.orders.filter(o=>!isCancel(o)).forEach(o=>{let hit=false;o.lines.forEach(l=>{if(l.itemId!==id)return;hit=true;st.qty+=num(l.qty);st.sales+=lineSales(l);st.cost+=lineCost(l)});if(hit){st.orders++;if(o.date>st.last)st.last=o.date}});return st}
@@ -230,7 +231,7 @@ function renderItems(){
   const s=SI,bi=brandIndex(codeList('brand'));
   const rows=delSrc('items',s.del??'N').map(i=>{const{cost:soldCost,...st}=itemStats(i.id);return{...i,...st,soldCost}}).filter(i=>
     brandHas(i.brand,s.brand,bi)&&has(i.name,s.name)&&has(i.category,s.category)&&has(i.supplier,s.supplier)&&
-    (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.sold||(s.sold==='y'?i.qty>0:i.qty===0))&&(!s.pub||(s.pub==='Y')===(i.pub==='Y'))&&(!s.best||(s.best==='Y')===(i.best==='Y')));
+    (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.sold||(s.sold==='y'?i.qty>0:i.qty===0))&&(!s.pub||(s.pub==='Y')===(i.pub==='Y'))&&(!s.best||i.best==='Y'));
   const cols=[
     {k:'brand',label:'브랜드'},
     {k:'name',label:'품목명',render:r=>`<b>${esc(r.name)}</b>${r.auto?' <span class="badge b-gray" title="수주 입력 때 자동 등록됨">자동</span>':''}`},
