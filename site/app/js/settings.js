@@ -14,7 +14,7 @@ function renderSettings(){
   <div class="card"><h3>납기 경보 기준</h3>
    <div class="row">예상 납기까지 <input type="number" min="1" value="${s.warnDays}" style="width:70px" onchange="DB.settings.warnDays=num(this.value)||7;save()"> 일 이내면 '납기 임박'으로 표시</div></div>
   <div class="card"><h3>고객용 사이트</h3>
-   <p class="small muted" style="margin-top:0">가격은 '가격 문의'로 표시돼요. 카카오톡 오픈채팅방 주소를 넣으면 고객이 '가격 문의하기'를 눌렀을 때 채팅방이 바로 열려요. 비워 두면 문의 문구를 복사하는 버튼만 나와요.</p>
+   <p class="small muted" style="margin-top:0">가격은 '가격 문의'로 표시돼요. 카카오톡 오픈채팅방 주소를 넣으면 고객이 상품 화면에서 '이 상품 문의하기'를 눌렀을 때 상품 이름과 링크가 든 글이 복사되고 채팅방이 열려요. 비워 두면 글을 복사하는 버튼만 나와요.</p>
    <div class="grid2"><label class="f">오픈채팅방 주소<input id="shChat" type="url" value="${esc(s.shop.chat)}" placeholder="https://open.kakao.com/o/..." onchange="saveShop()"></label>
    <label class="f">사업자 정보 (사이트 맨 아래에 표시)<input id="shBiz" value="${esc(s.shop.biz)}" placeholder="상호, 대표자, 사업자등록번호, 연락처" onchange="saveShop()"></label></div></div>
   <div class="card"><h3>품목 자동 등록</h3>

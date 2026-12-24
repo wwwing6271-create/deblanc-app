@@ -20,7 +20,7 @@ const orders=[
 const likes=Object.fromEntries(items.map((p,i)=>[p.id,[24,17,0,9,31,3,12,8,0,5][i]||0])),mine=new Set(['p1']);
 let miss=0;
 window.SHOP_MOCK=async(fn,a)=>{
-  if(fn==='shop_catalog')return{chat:'',biz:'사업자 정보가 표시될 자리',items};
+  if(fn==='shop_catalog')return{chat:'https://open.kakao.com/',biz:'사업자 정보가 표시될 자리',items};
   if(fn==='shop_banners')return[];
   if(fn==='shop_notices')return[
     {id:'n1',title:'연말연시 휴무 안내',top:true,date:day(0),photo:'sample/p1.jpg',body:'12월 31일부터 1월 3일까지 쉬어요.\n\n쉬는 동안 남겨주신 문의는 1월 4일부터 차례로 답해 드려요.\n주문하신 물건의 배송과 통관 상태는 쉬는 동안에도 내 주문 조회에서 확인하실 수 있어요.\n\n새해 복 많이 받으세요.'},

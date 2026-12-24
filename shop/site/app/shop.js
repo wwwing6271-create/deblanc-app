@@ -109,14 +109,32 @@ function bannerGo(link){
 }
 function detail(id){
   const p=CAT.items.find(x=>x.id===id);if(!p)return;
-  const ask=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 가격 문의드려요.`;
+  // 링크(/p/품목 번호)를 함께 보내면 카카오톡이 상품 이름과 사진을 미리보기로 붙인다. 그 주소는 shop/netlify/edge-functions/item.js가 답한다
+  const ask=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 문의드려요.\n${CONFIG.SITE}/p/${encodeURIComponent(p.id)}`;
   $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${p.photos.length>1?`<div class="thumbs">${p.photos.map((x,i)=>`<button data-ph="${i}" aria-pressed="${!i}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" data-full="${esc(photo(x))}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>
   <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><div class="ph"><p class="big">가격 문의</p>${heartBtn(p)}</div>${p.desc?`<p>${esc(p.desc)}</p>`:''}
   ${p.category?`<dl><dt>분류</dt><dd>${esc(p.category)}</dd></dl>`:''}
-  <p class="fine">${CAT.chat?'누르면 문의 문구가 복사되고 카카오톡 오픈채팅방이 열려요. 채팅방에 붙여넣어 보내주세요.':'아래 문구를 복사해 주문하시던 채널로 보내주세요.'}</p>
-  ${CAT.chat?`<a class="btn" id="chat" href="${esc(CAT.chat)}" target="_blank" rel="noopener" data-t="${esc(ask)}">가격 문의하기</a>`:`<button class="btn" id="copy" data-t="${esc(ask)}">문의 문구 복사하기</button>`}
+  <div class="askbox"><p class="fine">${CAT.chat?'버튼을 누르면 아래 글이 복사되고 카카오톡 채팅방이 열려요. 채팅방에 붙여넣어 보내주세요.':'아래 글을 복사해 주문하시던 채널로 보내주세요.'}</p><p class="asktx" id="askTx">${esc(ask)}</p></div>
+  ${CAT.chat?`<a class="btn" id="chat" href="${esc(CAT.chat)}" target="_blank" rel="noopener">이 상품 문의하기</a>`:'<button class="btn" id="copy">문의 글 복사하기</button>'}
   <button class="btn line" id="close">닫기</button></div></div>`;
   $('#dlg')._p=p;$('#dlg')._i=0;hearts();$('#dlg').showModal();
+}
+/* 문의 글을 복사한다. 인스타그램 같은 앱 안의 브라우저는 새 복사 기능이 막혀 있을 수 있어 예전 방식을 먼저 쓴다 */
+async function copyAsk(){
+  const t=$('#askTx').textContent,was=document.activeElement,a=document.createElement('textarea');
+  a.value=t;a.readOnly=true;a.className='off';$('#dlg').append(a);a.select();a.setSelectionRange(0,t.length);
+  let ok=false;try{ok=document.execCommand('copy')}catch(e){}
+  a.remove();was?.focus({preventScroll:true});
+  if(!ok)try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
+  if(ok)say(CAT.chat?'문의 글을 복사했어요. 채팅방에 붙여넣어 주세요.':'문의 글을 복사했어요. 주문하시던 채널로 보내주세요.');
+  else{getSelection().selectAllChildren($('#askTx'));say('복사하지 못했어요. 문의 글을 길게 눌러 직접 복사해 주세요.')}
+}
+/* 문의 글의 링크로 들어오면(#item/품목 번호) 그 상품 창을 연다 */
+function openLinked(){
+  const m=/^#item\/(.+)$/.exec(location.hash);if(!m||!CAT)return;
+  let id='';try{id=decodeURIComponent(m[1])}catch(e){}
+  history.replaceState(null,'','#find'); // 창을 닫고 새로고침했을 때 다시 열리지 않게
+  if(CAT.items.some(p=>p.id===id)){if(!$('#dlg').open)detail(id)}else say('지금은 볼 수 없는 제품이에요. 다른 제품을 둘러봐 주세요.');
 }
 function pick(i){ // 상세 화면의 큰 사진을 i번째로 바꾼다
   const p=$('#dlg')._p;$('#dlg')._i=i;$('#big').innerHTML=pic(p.photos[i],p.category,p.name);
@@ -293,18 +311,17 @@ document.addEventListener('click',e=>{
   else if(d.o!=null){SEL=+d.o;order();document.querySelector(`[data-o="${SEL}"]`).focus({preventScroll:true})}
   else if(b.id==='askNew')askNew(b);
   else if(b.id==='reset'){Object.assign(F,{q:'',cat:'전체',brand:''});find()}
-  else if(b.id==='reload')loadCatalog().then(loadLikes);
+  else if(b.id==='reload')loadCatalog().then(()=>{openLinked();loadLikes()});
   else if(b.id==='again'){RES=null;clearTimeout(LIVE_T);$('#nm').value=$('#ph').value='';err('');order();$('#nm').focus()}
   else if(b.id==='pvOpen')$('#privacy').showModal();
   else if(b.id==='pvClose')$('#privacy').close();
   else if(b.id==='close')$('#dlg').close();
-  else if(b.id==='chat')navigator.clipboard?.writeText(d.t).catch(()=>{}); // 링크는 그대로 열린다
-  else if(b.id==='copy')navigator.clipboard.writeText(d.t).then(()=>b.textContent='복사했어요',()=>b.textContent=d.t);
+  else if(b.id==='chat'||b.id==='copy')copyAsk(); // 채팅방 링크는 그대로 열린다
 });
 const drawNotice=notices({el:$('#vNotice'),strip:$('#strip'),load:()=>rpc('shop_notices'),photo,esc,ico});
 function route(){const v=location.hash==='#order'?'order':/^#notice(\/|$)/.test(location.hash)?'notice':'find';$('#vFind').hidden=v!=='find';$('#vOrder').hidden=v!=='order';$('#vNotice').hidden=v!=='notice';if(v==='notice')drawNotice();
   document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0)}
-addEventListener('hashchange',route);
-order();route();loadCatalog().then(loadLikes);
+addEventListener('hashchange',()=>{route();openLinked()});
+order();route();loadCatalog().then(()=>{openLinked();loadLikes()});
 banner({el:$('#bn'),load:()=>rpc('shop_banners'),photo,esc,ico,go:bannerGo});
 }

@@ -2,5 +2,6 @@
 const CONFIG={
   SUPABASE_URL:'https://yvfxoaloakxlehzuvzui.supabase.co',
   SUPABASE_KEY:'sb_publishable_G-EbqfEIw9XXqWjPhRVLGw_pMi6qQjE',
-  FN:'rapid-task'
+  FN:'rapid-task',
+  SITE:'https://deblanc-crm.netlify.app' // 문의 글에 넣는 상품 링크의 앞부분. 주소를 바꾸면 여기도 고친다
 };
