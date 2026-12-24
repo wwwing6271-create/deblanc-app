@@ -1,4 +1,4 @@
-/* ================= 첫 화면 배너 (고객용 사이트) =================
+/* ================= 고객 사이트 배너 =================
    배너는 DB.settings.shop.banners에 순서대로 둔다. 사진은 품목 사진과 같은 보관함의 banner 폴더에 올리고 경로만 저장한다.
    고객용 사이트에는 서버 함수 shop_banners(setup/6_배너_설정.sql)가 '보이기'인 배너만 내보낸다. */
 const BANNER_MAX=6,BANNER_PC=[2400,1000],BANNER_MO=[1200,1500];
@@ -13,7 +13,7 @@ function bannerView(b,mo){
 }
 function renderBanner(){
   const l=bannerList(),on=l.filter(b=>b.on==='Y').length;
-  $('#main').innerHTML=`<h2>첫 화면 배너</h2>
+  $('#main').innerHTML=`<h2>고객 사이트 배너</h2>
   <div class="card"><div class="row"><p class="small muted" style="margin:0;flex:1 1 320px">고객용 사이트 첫 화면 위쪽에서 4초마다 넘어가는 사진이에요. 3장 정도가 알맞고 ${BANNER_MAX}장까지 넣을 수 있어요. 바꾸면 고객이 사이트를 새로 열 때부터 보여요.</p>
    ${l.length<BANNER_MAX?'<button class="primary" onclick="bannerModal()">+ 배너 추가</button>':''}</div></div>
   ${on?'':`<div class="card"><p style="margin:0">${l.length?'보이는 배너가 없어요.':'아직 올린 배너가 없어요.'} 지금 고객용 사이트에는 기본 배너 3장이 보여요. 배너를 하나라도 올려 보이게 하면 기본 배너는 사라져요.</p></div>`}
