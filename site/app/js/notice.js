@@ -13,9 +13,9 @@ function renderNotice(){
   <div class="card"><div class="row"><p class="small muted" style="margin:0;flex:1 1 320px">휴무나 주문 마감 같은 소식을 고객용 사이트의 공지사항에 올려요. 중요한 공지는 사이트 맨 위 한 줄에도 보이게 할 수 있어요. 바꾸면 고객이 사이트를 새로 열 때부터 보여요.</p>
    <button class="primary" onclick="noticeModal()">+ 공지 추가</button></div></div>
   ${l.length?'':'<div class="card"><p style="margin:0">아직 올린 공지가 없어요. 보이는 공지가 없는 동안에는 고객용 사이트에 공지사항 메뉴가 나오지 않아요.</p></div>'}
-  ${l.map(n=>{const s=noticeState(n),[c,t]=NOTICE_BADGE[s];return`<div class="card ntr ${s==='on'?'':'off'}"><div class="ntp">${n.photo?`<img src="${esc(photoUrl(n.photo))}" alt="">`:'<span class="small muted">이미지 없음</span>'}</div><div>
+  ${l.map(n=>{const s=noticeState(n),[c,t]=NOTICE_BADGE[s];return`<div class="card ntr ${s==='on'?'':'off'}"><div class="ntp">${n.photo||richFirst(n.body)?`<img src="${esc(photoUrl(n.photo||richFirst(n.body)))}" alt="">`:'<span class="small muted">이미지 없음</span>'}</div><div>
     <div class="row"><b class="ntt">${esc(n.title)}</b><span class="badge ${c}">${t}</span>${n.top==='Y'&&s!=='end'&&s!=='off'?`<span class="small muted">${n===strip?'지금 맨 위 한 줄에 보여요':s==='wait'?'시작하면 맨 위 한 줄에 보여요':'더 최근 공지가 맨 위 한 줄에 있어요'}</span>`:''}</div>
-    <p class="small muted">${fmtDate(n.from)}부터 ${n.to?fmtDate(n.to)+'까지':'계속'}</p>${n.body?`<p class="ntb">${esc(n.body)}</p>`:''}
+    <p class="small muted">${fmtDate(n.from)}부터 ${n.to?fmtDate(n.to)+'까지':'계속'}</p>${n.body?`<p class="ntb">${esc(richText(n.body))}</p>`:''}
     <div class="row"><button class="sm" onclick="noticeModal('${n.id}')">수정</button><button class="sm" onclick="noticeToggle('${n.id}')">${n.on==='Y'?'숨기기':'보이기'}</button><button class="sm danger" onclick="noticeDel('${n.id}')">삭제</button></div></div></div>`}).join('')}`;
 }
 function noticeToggle(id){
@@ -23,25 +23,128 @@ function noticeToggle(id){
   toast({on:'고객용 사이트에 보여요',off:'고객용 사이트에서 숨겼어요',wait:'시작하는 날부터 보여요',end:'기간이 끝나 보이지 않아요. 수정에서 날짜를 바꿔주세요'}[noticeState(n)]);renderNotice();
 }
 function noticeDel(id){if(!confirm('이 공지를 삭제할까요? 되돌릴 수 없어요.\n잠시 안 보이게만 하려면 "숨기기"를 눌러주세요.'))return;DB.settings.shop.notices=DB.settings.shop.notices.filter(n=>n.id!==id);save();toast('공지를 삭제했어요');renderNotice()}
+/* ---------- 작성 창 ----------
+   본문은 화면에서 바로 꾸미는 편집기다. 저장할 때 rich.js의 cleanRich로 정한 모양만 남긴다.
+   본문 이미지는 넣는 즉시 보관함에 올리고, 올리는 동안에는 흐린 그림(data-u 번호)을 보인다. NT_UP: 번호 → 올린 경로 또는 '' */
+const NOTICE_MAX=30000;
+let NT_UP={},NT_N=0,NT_WAIT=0,NT_IMG=null,NT_RANGE=null,NT_WAS='';
+const ntEd=()=>$('#ntEd');
+const NT_TOOLS=[
+  [['h3','제목','제목'],['h4','소제목','소제목'],['p','본문','본문']],
+  [['bold','<b>가</b>','굵게 (Ctrl+B)'],['italic','<i>가</i>','기울임 (Ctrl+I)'],['underline','<u>가</u>','밑줄 (Ctrl+U)'],['strikeThrough','<s>가</s>','취소선']],
+  [['c:#1f1d1a','<span class="dot" style="background:#1f1d1a"></span>','글자색 기본'],...Object.entries(RICH_COLORS).map(([c,n])=>['c:'+c,`<span class="dot" style="background:${c}"></span>`,'글자색 '+n])],
+  [['justifyLeft','왼쪽','왼쪽 정렬'],['justifyCenter','가운데','가운데 정렬']],
+  [['insertUnorderedList','• 목록','점 목록'],['insertOrderedList','1. 목록','번호 목록'],['insertHorizontalRule','구분선','구분선 넣기'],['link','링크','링크 넣기']],
+  [['undo','되돌리기','되돌리기 (Ctrl+Z)'],['redo','다시','다시 하기 (Ctrl+Y)']]
+];
+const plainToRich=t=>String(t||'').split(/\r?\n/).map(l=>`<p>${l?esc(l):'<br>'}</p>`).join('');
 function noticeModal(id){
-  const n=DB.settings.shop.notices.find(x=>x.id===id);NT_BUSY=false;
+  const n=DB.settings.shop.notices.find(x=>x.id===id);NT_BUSY=false;NT_UP={};NT_WAIT=0;NT_IMG=NT_RANGE=null;
   NT=n?{...n}:{id:'',title:'',body:'',photo:'',from:todayStr(),to:'',top:'N',on:'Y'};
+  const body=isRich(NT.body)?cleanRich(NT.body,photoUrl):plainToRich(NT.body);
   openModal(`<h2>${n?'공지 수정':'공지 추가'} <button onclick="closeModal()">닫기</button></h2>
-  <div class="nte"><div><div class="ntp" id="ntView"></div>
-    <div class="row" style="margin-top:12px"><label class="btn">대표 이미지 고르기<input type="file" id="ntFile" accept="image/*" style="display:none" onchange="noticePhoto(this)"></label><button id="ntX" onclick="NT.photo='';noticeDraw('')">이미지 빼기</button></div>
-    <div class="hint" id="ntNote" role="status"></div><div class="hint">이미지는 없어도 돼요. 목록에는 가로 4 × 세로 3으로 잘려 보이고, 공지를 열면 전체가 보여요.</div></div>
-   <div class="grid2">
-    <label class="f full">제목<input id="ntTitle" maxlength="60" value="${esc(NT.title)}" oninput="NT.title=this.value" placeholder="예: 연말연시 휴무 안내"></label>
-    <label class="f full">내용 (줄을 바꾸면 그대로 보여요)<textarea rows="9" maxlength="3000" oninput="NT.body=this.value">${esc(NT.body)}</textarea></label>
+  <div class="nte"><div class="ntw">
+    <input id="ntTitle" class="ntti" maxlength="60" value="${esc(NT.title)}" oninput="NT.title=this.value" placeholder="제목" aria-label="제목">
+    <div class="ntb2"><div class="ntt2" role="toolbar" aria-label="글 꾸미기">${NT_TOOLS.map(g=>`<span>${g.map(([c,t,l])=>`<button type="button" data-c="${c}" title="${l}" aria-label="${l}">${t}</button>`).join('')}</span>`).join('')}<span><label class="btn">이미지<input type="file" id="ntPics" accept="image/*" multiple style="display:none"></label></span></div>
+     <div class="ntt2 im" id="ntIm" role="toolbar" aria-label="고른 이미지" hidden><b>고른 이미지</b><span><button type="button" data-w="40">작게</button><button type="button" data-w="70">중간</button><button type="button" data-w="">크게</button></span><button type="button" data-w="x" class="danger">빼기</button></div></div>
+    <div id="ntEd" class="rt" contenteditable="true" role="textbox" aria-multiline="true" aria-label="내용" data-ph="내용을 쓰세요. 이미지는 복사해서 Ctrl+V로 붙여넣거나 끌어다 놓으면 돼요.">${body||'<p><br></p>'}</div>
+    <div class="hint" id="ntMsg" role="status"></div></div>
+   <div class="nts2"><div><b class="small">대표 이미지 (선택)</b><div class="ntp" id="ntView"></div>
+     <div class="row" style="margin-top:10px"><label class="btn sm">고르기<input type="file" id="ntFile" accept="image/*" style="display:none" onchange="noticePhoto(this)"></label><button class="sm" id="ntX" onclick="NT.photo='';noticeDraw('')">빼기</button></div>
+     <div class="hint" id="ntNote" role="status"></div><div class="hint">목록과 공지 맨 위에 보여요. 비워 두면 목록에는 본문의 첫 이미지가 보여요.</div></div>
     <label class="f">보이기 시작하는 날<input type="date" value="${esc(NT.from)}" onchange="NT.from=this.value"></label>
     <label class="f">마지막 날 (비우면 계속 보여요)<input type="date" value="${esc(NT.to)}" onchange="NT.to=this.value"></label>
-    <label class="full ntc"><input type="checkbox" ${NT.top==='Y'?'checked':''} onchange="NT.top=this.checked?'Y':'N'"><span>사이트 맨 위 한 줄에도 보이기<small class="muted">제목이 한 줄로 보이고, 누르면 공지가 열려요. 고객이 닫으면 그 고객에게는 다시 안 보여요.</small></span></label>
+    <label class="ntc"><input type="checkbox" ${NT.top==='Y'?'checked':''} onchange="NT.top=this.checked?'Y':'N'"><span>사이트 맨 위 한 줄에도 보이기<small class="muted">제목이 한 줄로 보이고, 누르면 공지가 열려요. 고객이 닫으면 그 고객에게는 다시 안 보여요.</small></span></label>
    </div></div>
   <div class="foot"><button onclick="closeModal()">취소</button><button class="primary" onclick="noticeSave()">저장</button></div>`);
-  noticeDraw();
+  $('#modal').classList.add('full');noticeDraw();noticeEditor();NT_WAS=noticeSnap();
+  if(!n)$('#ntTitle').focus();
+}
+const noticeSnap=()=>JSON.stringify([NT,ntEd()?cleanRich(ntEd().innerHTML):'',ntEd()?.querySelectorAll('[data-u]').length]);
+/* 쓰던 글이 있으면 닫기 전에 묻는다(closeModal이 부른다) */
+function noticeLeave(){
+  if(!NT)return true;
+  if(ntEd()&&noticeSnap()!==NT_WAS&&!confirm('쓰던 공지를 저장하지 않고 닫을까요?'))return false;
+  NT=NT_IMG=NT_RANGE=null;return true;
+}
+window.addEventListener('beforeunload',e=>{if(NT&&ntEd()&&noticeSnap()!==NT_WAS){e.preventDefault();e.returnValue=''}});
+function noticeEditor(){
+  const ed=ntEd(),msg=t=>$('#ntMsg').textContent=t;
+  document.execCommand('defaultParagraphSeparator',false,'p');
+  const state=()=>{
+    const s=getSelection();if(s.rangeCount&&ed.contains(s.anchorNode))NT_RANGE=s.getRangeAt(0).cloneRange();
+    ed.classList.toggle('empty',!ed.textContent.trim()&&!ed.querySelector('img,hr,li,h3,h4')&&ed.children.length<2);
+    const at=s.anchorNode&&ed.contains(s.anchorNode)?(s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement):null,block=at?.closest('h3,h4')?.tagName.toLowerCase()||'p';
+    document.querySelectorAll('.ntt2 [data-c]').forEach(b=>{const c=b.dataset.c;if(/^(undo|redo|link|insertHorizontalRule|c:.*)$/.test(c))return;b.setAttribute('aria-pressed',!!at&&(/^(h3|h4|p)$/.test(c)?block===c:document.queryCommandState(c)))});
+  };
+  const pick=i=>{NT_IMG?.classList.remove('pick');NT_IMG=i;i?.classList.add('pick');$('#ntIm').hidden=!i;if(i)$('#ntIm').querySelectorAll('[data-w]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===(i.dataset.w||'')))};
+  ed.onkeyup=ed.onmouseup=ed.onfocus=state;
+  ed.oninput=e=>{if(!e.isComposing&&!ed.firstChild)ed.innerHTML='<p><br></p>';if(NT_IMG&&!ed.contains(NT_IMG))pick(null);state()};
+  ed.onclick=e=>{pick(e.target.tagName==='IMG'?e.target:null);if(e.target.closest('a'))e.preventDefault()};
+  ed.onkeydown=e=>{if(NT_IMG&&/^(Delete|Backspace)$/.test(e.key)){e.preventDefault();NT_IMG.remove();pick(null);ed.oninput(e)}else if(NT_IMG)pick(null)};
+  $('#ntIm').onclick=e=>{const w=e.target.dataset?.w;if(w==null||!NT_IMG)return;if(w==='x'){NT_IMG.remove();pick(null);return state()}if(w)NT_IMG.dataset.w=w;else delete NT_IMG.dataset.w;pick(NT_IMG)};
+  const bar=ed.parentElement.querySelector('.ntb2');
+  bar.onmousedown=e=>{if(e.target.closest('button'))e.preventDefault()}; // 단추를 눌러도 골라 둔 글이 풀리지 않게
+  bar.onclick=e=>{const c=e.target.closest('[data-c]')?.dataset.c;if(!c)return;
+    noticeFocus();
+    if(/^(h3|h4|p)$/.test(c))document.execCommand('formatBlock',false,c);
+    else if(c.startsWith('c:')){document.execCommand('styleWithCSS',false,true);document.execCommand('foreColor',false,c.slice(2));document.execCommand('styleWithCSS',false,false)}
+    else if(c==='link'){
+      const text=getSelection().toString();let u=(prompt('연결할 주소를 넣어주세요','https://')||'').trim();if(!u||u==='https://')return;
+      if(!/^[a-z]+:/i.test(u))u='https://'+u;if(!richLink(u))return alert('열 수 없는 주소예요. https://로 시작하는 주소를 넣어주세요');
+      noticeFocus();if(text)document.execCommand('createLink',false,u);else document.execCommand('insertHTML',false,`<a href="${esc(u)}">${esc(u)}</a>&nbsp;`);
+    }else document.execCommand(c);
+    state()};
+  $('#ntPics').onchange=e=>{const f=[...e.target.files];e.target.value='';noticeFocus();noticePics(f)};
+  ed.onpaste=e=>{
+    e.preventDefault();const d=e.clipboardData,html=d.getData('text/html'),pics=[...d.files].filter(f=>/^image\//.test(f.type));
+    const doc=html?richDoc(html):null;
+    if(pics.length&&(!doc||!doc.body.textContent.trim()))return noticePics(pics); // 그림만 복사한 것
+    if(doc){
+      const own=new Set([...ed.querySelectorAll('img[data-p]')].map(i=>i.dataset.p));let lost=0;
+      doc.querySelectorAll('img').forEach(i=>{const p=i.getAttribute('data-p');if(!(p&&(own.has(p)||RICH_IMG.test(p)))){lost++;i.remove()}});
+      const v=cleanRich(doc.body.innerHTML,photoUrl);
+      if(v){const one=/^<p>(?:(?!<p>|<h|<ul|<ol|<img).)*<\/p>$/.test(v);document.execCommand('insertHTML',false,one?v.slice(3,-4):v)}
+      msg(lost?'글과 함께 복사한 이미지는 가져올 수 없어요. 이미지만 따로 복사해서 붙여넣어 주세요.':'');
+    }else{const t=d.getData('text/plain');if(t)/\n/.test(t)?document.execCommand('insertHTML',false,plainToRich(t)):document.execCommand('insertText',false,t)}
+    state();
+  };
+  ed.ondragover=e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()};
+  ed.ondrop=e=>{
+    if(!e.dataTransfer.types.includes('Files'))return;e.preventDefault();
+    const r=document.caretRangeFromPoint?.(e.clientX,e.clientY);if(r&&ed.contains(r.startContainer)){NT_RANGE=r}
+    noticeFocus();noticePics([...e.dataTransfer.files]);
+  };
+  state();
+}
+/* 편집기에서 마지막에 있던 자리로 돌아간다. 자리가 없으면 맨 끝 */
+function noticeFocus(){
+  const ed=ntEd(),s=getSelection();if(s.rangeCount&&ed.contains(s.anchorNode)&&document.activeElement===ed)return;
+  let r=NT_RANGE;if(!r||!ed.contains(r.startContainer)){r=document.createRange();r.selectNodeContents(ed.lastElementChild||ed);r.collapse(false)}
+  ed.focus();s.removeAllRanges();s.addRange(r);
+}
+/* 본문에 이미지를 넣는다. 여러 장이면 고른 순서대로 한 장씩 */
+async function noticePics(files){
+  const me=NT,ed=ntEd(),l=files.filter(f=>/^image\//.test(f.type)),msg=t=>{if(NT===me)$('#ntMsg').textContent=t};
+  if(!l.length)return msg('이미지 파일만 넣을 수 있어요.');
+  const bad=[];NT_WAIT+=l.length;msg('이미지를 올리는 중이에요...');
+  const jobs=[];
+  for(const f of l){
+    let small;try{small=(await shrinkPhoto(f,500)).toDataURL('image/jpeg',.6)}catch(e){bad.push('열 수 없는 이미지예요. JPG나 PNG로 넣어주세요.');if(NT===me)NT_WAIT--;continue}
+    if(NT!==me)return;
+    const u=String(++NT_N);NT_UP[u]=null;noticeFocus();
+    document.execCommand('insertHTML',false,`<p><img src="${small}" data-u="${u}" alt=""></p><p><br></p>`);
+    jobs.push(putNotice(f).then(r=>{
+      if(NT!==me)return;NT_WAIT--;NT_UP[u]=r.path||'';const i=ed.querySelector(`img[data-u="${u}"]`);
+      if(r.path){if(i){i.dataset.p=r.path;i.src=photoUrl(r.path);i.removeAttribute('data-u')}}
+      else{i?.remove();bad.push('이미지를 올리지 못했어요: '+(r.error||'다시 넣어주세요'))}
+    }));
+  }
+  await Promise.all(jobs);if(NT!==me)return;
+  ed.dispatchEvent(new Event('input'));msg(NT_WAIT?'이미지를 올리는 중이에요...':bad[0]||'');
 }
 function noticeDraw(note){
-  $('#ntView').innerHTML=NT.photo?`<img src="${esc(photoUrl(NT.photo))}" alt="대표 이미지">`:'<span class="small muted">대표 이미지 (선택)</span>';
+  $('#ntView').innerHTML=NT.photo?`<img src="${esc(photoUrl(NT.photo))}" alt="대표 이미지">`:'<span class="small muted">이미지 없음</span>';
   $('#ntX').hidden=!NT.photo;if(note!=null)$('#ntNote').textContent=note;
 }
 async function noticePhoto(inp){
@@ -61,13 +164,15 @@ async function putNotice(f){
   catch(e){return{error:'인터넷 연결을 확인해 주세요'}}
 }
 function noticeSave(){
-  if(NT_BUSY){alert('이미지를 올리는 중이에요. 잠시 후 저장해 주세요.');return}
-  const v={...NT,title:NT.title.trim(),body:NT.body.trim()};
-  if(!v.title){alert('제목을 입력해주세요');return}
+  if(NT_BUSY||NT_WAIT){alert('이미지를 올리는 중이에요. 잠시 후 저장해 주세요.');return}
+  const ed=ntEd();ed.querySelectorAll('img[data-u]').forEach(i=>{const p=NT_UP[i.dataset.u];if(p){i.dataset.p=p;i.removeAttribute('data-u')}}); // 되돌리기로 다시 나타난 이미지
+  const html=cleanRich(ed.innerHTML),v={...NT,title:NT.title.trim(),body:html?RICH_MARK+html:''};
+  if(!v.title){alert('제목을 입력해주세요');$('#ntTitle').focus();return}
   if(!v.body&&!v.photo){alert('내용을 쓰거나 대표 이미지를 넣어주세요');return}
+  if(!PREVIEW&&v.body.length>NOTICE_MAX){alert('내용이 너무 길어요. 두 개로 나눠서 올려주세요');return}
   if(!v.from){alert('보이기 시작하는 날을 골라주세요');return}
   if(v.to&&v.to<v.from){alert('마지막 날이 시작하는 날보다 빨라요');return}
   const l=DB.settings.shop.notices,i=l.findIndex(n=>n.id===v.id);
   if(i>=0)l[i]=v;else l.push({...v,id:uid()});
-  save();closeModal();toast('공지를 저장했어요');renderNotice();
+  NT=null;save();closeModal();toast('공지를 저장했어요');renderNotice();
 }

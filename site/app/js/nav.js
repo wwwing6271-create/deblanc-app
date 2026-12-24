@@ -39,4 +39,4 @@ function refreshDatalists(){
   $('#dlSuppliers').innerHTML=sup.map(s=>`<option value="${esc(s)}">`).join('');
 }
 function openModal(html){$('#modal').classList.remove('wide');$('#modal').innerHTML=html;$('#modalBg').classList.add('on')}
-function closeModal(){pickClose();$('#modalBg').classList.remove('on')}
+function closeModal(){if(!noticeLeave())return;pickClose();$('#modalBg').classList.remove('on')}

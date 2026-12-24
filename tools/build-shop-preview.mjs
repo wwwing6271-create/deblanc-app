@@ -11,6 +11,7 @@ let h=f('shop/site/index.html')
  .replace('<script src="app/brands.js"></script>',js('shop/site/app/brands.js'))
  .replace('<script src="app/banner.js"></script>',js('shop/site/app/banner.js'))
  .replace('<script src="app/best.js"></script>',js('shop/site/app/best.js'))
+ .replace('<script src="app/rich.js"></script>',js('shop/site/app/rich.js'))
  .replace('<script src="app/notice.js"></script>',js('shop/site/app/notice.js'))
  .replace('<script src="app/shop.js"></script>',js('shop/site/app/shop.js'));
 // 사진은 파일 안에 넣는다

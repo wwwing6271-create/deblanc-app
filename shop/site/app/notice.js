@@ -13,8 +13,8 @@ function notices({el,strip,menu,load,photo,esc,ico}){
   }
   function draw(){
     const n=(list||[]).find(x=>x.id===id());
-    if(n){el.innerHTML=`<article class="wrap nt"><p class="fine">${esc(day(n.date))}</p><h1>${esc(n.title)}</h1>${n.photo?`<img src="${esc(photo(n.photo))}" alt="${n.body?'':esc(n.title)}">`:''}${n.body?`<p class="tx">${esc(n.body)}</p>`:''}<a class="more" href="#notice">공지 목록 보기</a></article>`;return}
-    el.innerHTML=`<div class="wrap nts"><h1>공지사항</h1>${list?.length?`<ul>${list.map(x=>`<li><a href="${esc(href(x))}"${x.photo?'':' class="no"'}>${x.photo?`<img src="${esc(photo(x.photo))}" alt="" loading="lazy">`:''}<span><b>${esc(x.title)}</b>${x.body?`<span class="ex">${esc(x.body)}</span>`:''}<time>${esc(day(x.date))}</time></span></a></li>`).join('')}</ul>`
+    if(n){el.innerHTML=`<article class="wrap nt"><p class="fine">${esc(day(n.date))}</p><h1>${esc(n.title)}</h1>${n.photo?`<img src="${esc(photo(n.photo))}" alt="${n.body?'':esc(n.title)}">`:''}${isRich(n.body)?`<div class="rt">${cleanRich(n.body,photo)}</div>`:n.body?`<p class="tx">${esc(n.body)}</p>`:''}<a class="more" href="#notice">공지 목록 보기</a></article>`;return}
+    el.innerHTML=`<div class="wrap nts"><h1>공지사항</h1>${list?.length?`<ul>${list.map(x=>[x,x.photo||richFirst(x.body),richText(x.body)]).map(([x,pic,text])=>`<li><a href="${esc(href(x))}"${pic?'':' class="no"'}>${pic?`<img src="${esc(photo(pic))}" alt="" loading="lazy">`:''}<span><b>${esc(x.title)}</b>${text?`<span class="ex">${esc(text)}</span>`:''}<time>${esc(day(x.date))}</time></span></a></li>`).join('')}</ul>`
       :`<p class="none">${list?'지금은 올라온 공지가 없어요.':failed?'공지를 불러오지 못했어요. 잠시 후 다시 열어 주세요.':'공지를 불러오는 중이에요.'}</p>`}</div>`;
   }
   strip.addEventListener('click',e=>{

@@ -582,7 +582,20 @@ body.cart-on .toast{bottom:96px}
 .ntr{display:grid;grid-template-columns:200px minmax(0,1fr);gap:26px;align-items:center}.ntr.off .ntp{opacity:.45}.ntr p{margin:6px 0 0}.ntr .row:last-child{margin-top:14px}.ntt{font-size:15px}
 .ntb{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .ntp{display:grid;place-items:center;aspect-ratio:4/3;overflow:hidden;background:var(--gold-soft)}.ntp img{display:block;width:100%;height:100%;min-height:0;object-fit:cover}
-.nte{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:28px;align-items:start}.nte .grid2{align-items:end}
+.modal.full{width:min(1400px,100%)}.modal-bg:has(.full){padding-block:24px}
+.nte{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:36px;align-items:start}.nts2{display:grid;gap:20px}.nts2 .ntp{margin-top:8px}.nts2 .hint+.hint{margin-top:4px}
+.ntti{width:100%;height:52px;border-width:0 0 1px;border-radius:0;padding:0 2px;font:500 24px/1.3 var(--serif-kr)}
+.ntb2{position:sticky;top:-24px;z-index:2;background:var(--surface);border-bottom:1px solid var(--line)}
+.ntt2.im[hidden]{display:none}
+.ntt2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:8px 0}.ntt2>span{display:flex;gap:2px}.ntt2.im{border-top:1px solid var(--line-2);font-size:13px}
+.ntt2 button,.ntt2 .btn{justify-content:center;min-width:34px;height:34px;padding:0 9px;border-color:transparent}.ntt2 [aria-pressed=true]{background:var(--gold-soft);color:var(--gold-text)}.ntt2 .dot{width:15px;height:15px;border-radius:50%}
+#ntEd{min-height:max(320px,calc(100vh - 430px));padding:26px max(4px,calc(50% - 380px)) 60px;background:var(--bg);border:1px solid var(--line);border-top:0;outline:none;cursor:text}#ntEd:focus{border-color:var(--gold)}
+#ntEd.empty::before{content:attr(data-ph);float:left;height:0;color:var(--text2);pointer-events:none}
+#ntEd img{cursor:pointer}#ntEd img[data-u]{opacity:.45}#ntEd img.pick{outline:2px solid var(--gold);outline-offset:2px}
+/* 공지 본문: 고객용 사이트 style.css의 .rt와 같은 모양 */
+.rt{font-size:17px;line-height:1.8;word-break:keep-all;overflow-wrap:anywhere}.rt p{margin:0;line-height:1.8}.rt h3{margin:28px 0 10px;font:500 25px/1.4 var(--serif-kr);letter-spacing:-.02em}.rt h4{margin:22px 0 6px;font-size:19px;font-weight:600;line-height:1.5}.rt>:first-child{margin-top:0}
+.rt :is(ul,ol){margin:8px 0;padding-left:1.5em}.rt ul{list-style:disc}.rt ol{list-style:decimal}.rt li{padding-left:.2em}.rt li::marker{color:var(--gold)}.rt hr{height:1px;margin:30px 0;border:0;background:#d8ccb9}
+.rt a{color:inherit;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:4px}.rt img{display:inline-block;max-width:100%;height:auto;margin:10px 0;vertical-align:top}.rt img[data-w="40"]{width:40%}.rt img[data-w="70"]{width:70%}
 .ntc{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer}.ntc input{margin-top:4px}.ntc small{display:block;margin-top:4px;font-size:12px}
-@media (max-width:800px){.nte{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px){.nte{grid-template-columns:minmax(0,1fr)}.modal.full{padding:22px 16px}.modal-bg:has(.full){padding:0}.ntb2{top:0}#ntEd{padding-inline:16px;min-height:300px}}
 @media (max-width:600px){.ntr{grid-template-columns:minmax(0,1fr);gap:16px}}
