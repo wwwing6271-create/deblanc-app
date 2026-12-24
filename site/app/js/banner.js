@@ -1,7 +1,7 @@
 /* ================= 고객 사이트 배너 =================
    배너는 DB.settings.shop.banners에 순서대로 둔다. 사진은 품목 사진과 같은 보관함의 banner 폴더에 올리고 경로만 저장한다.
    고객용 사이트에는 서버 함수 shop_banners(setup/6_배너_설정.sql)가 '보이기'인 배너만 내보낸다. */
-const BANNER_MAX=6,BANNER_PC=[2400,1000],BANNER_MO=[1200,1500];
+const BANNER_MAX=6,BANNER_PC=[2400,670],BANNER_MO=[1200,1500];
 let BN=null,BN_BUSY=''; // BN: 수정 창에서 고치는 중인 배너
 const bannerList=()=>DB.settings.shop.banners;
 const bannerLinks=()=>[['','버튼 없음'],['list','제품 목록'],['order','내 주문 조회'],...codeNames('category').map(c=>['cat:'+c,'분류: '+c]),...codeList('brand').filter(b=>b.use!==false).map(b=>['brand:'+b.name,'브랜드: '+b.name])];

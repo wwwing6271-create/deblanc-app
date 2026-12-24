@@ -13,5 +13,5 @@ let h=f('shop/site/index.html')
  .replace('<script src="app/shop.js"></script>',js('shop/site/app/shop.js'));
 // 사진은 파일 안에 넣는다
 const data=p=>`data:image/jpeg;base64,${r(new URL(p,root)).toString('base64')}`;
-h=h.replace(/(?:app\/)?(img\/b\dm?\.jpg)/g,(_,p)=>data('shop/site/app/'+p)).replace(/sample\/(p\d\.jpg)/g,(_,p)=>data('tools/sample/'+p));
+h=h.replace(/(?:app\/)?(img\/(?:b\dm?|order)\.jpg)/g,(_,p)=>data('shop/site/app/'+p)).replace(/sample\/(p\d\.jpg)/g,(_,p)=>data('tools/sample/'+p));
 w(process.argv[2],h);
