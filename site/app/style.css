@@ -517,3 +517,4 @@ body.jv-open .jv-panel{transform:none}
 .bne{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:16px;align-items:start}.bne .small{display:block;margin-bottom:6px}
 @media (max-width:900px){.bnr{grid-template-columns:minmax(0,1fr);gap:16px}}
 .grid2 .full{grid-column:1/-1}
+#bnMoX[hidden]{display:none}

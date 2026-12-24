@@ -4,7 +4,7 @@ const BASE_BANNERS=[
   {img:'app/img/b2.jpg',imgM:'app/img/b2m.jpg',title:'목록에 없는 제품도\n편하게 문의해 주세요',sub:'브랜드와 제품 이름을 알려주시면 확인해 드려요.',link:'',btn:'',tone:'light'},
   {img:'app/img/b3.jpg',imgM:'app/img/b3m.jpg',title:'주문하신 물건,\n지금 어디쯤일까요',sub:'배송과 통관 상태를 한 번에 보여드려요.',link:'order',btn:'내 주문 조회',tone:'dark'}
 ];
-const BANNER_SEC=6; // 한 장을 보여주는 시간(초)
+const BANNER_SEC=4; // 한 장을 보여주는 시간(초)
 async function banner({el,load,photo,esc,ico,go}){
   let list=[];
   // 서버가 느려도 첫 화면이 오래 비지 않게 3초까지만 기다린다
