@@ -68,6 +68,15 @@ async function loadLikes(){ // 품목 화면을 열 때 읽고, 1분 안에는 �
 function togglePub(id){const i=DB.items.find(x=>x.id===id);if(!i)return;
   if(i.pub==='Y')i.pub='N';else{i.pub='Y';i.pubAt=nowStamp()}
   save();toast(i.pub==='Y'?'고객용 사이트에 공개했어요':'고객용 사이트에서 숨겼어요');render()}
+/* 베스트: 고객용 사이트 목록 위의 슬라이드에 나온다(최근에 지정한 것부터). 표에서 여러 개를 골라 한꺼번에 지정하거나 뺀다. */
+function toggleBest(){
+  const picks=GRIDS.items.picks,list=DB.items.filter(i=>picks.has(i.id));
+  if(!list.length){toast(picks.size?'삭제된 품목은 베스트로 지정할 수 없어요':'먼저 표에서 품목을 선택하세요');return}
+  const on=list.some(i=>i.best!=='Y'),todo=list.filter(i=>(i.best==='Y')!==on); // 하나라도 베스트가 아니면 모두 지정, 모두 베스트면 뺀다
+  todo.forEach(i=>{i.best=on?'Y':'N';if(on)i.bestAt=nowStamp()});
+  const hid=on?todo.filter(i=>i.pub!=='Y').length:0;
+  save();render();toast(on?`${todo.length}개를 베스트로 지정했어요${hid?`. 비공개인 ${hid}개는 공개해야 고객에게 보여요`:''}`:`${todo.length}개를 베스트에서 뺐어요`);
+}
 function itemModal(id){
   const i=id?DB.items.find(x=>x.id===id):{name:'',brand:'',category:'',cost:'',supplier:'',memo:''};
   ITEM_PHOTOS=[...(i.photos||[])];ITEM_NEW_ID=id||uid();
@@ -83,6 +92,7 @@ function itemModal(id){
   </div><div class="hint">기본 원가는 수주 입력 때 자동으로 채워지는 값이에요. 판매가는 주문마다 수주에서 입력하고, 집계도 수주에 입력한 금액으로 계산됩니다.</div>
   <h3 style="margin-top:22px">고객용 사이트</h3>
   <label class="row"><input type="checkbox" id="iPub" ${i.pub==='Y'?'checked':''}> 고객에게 공개 (물품 찾기에 나와요)</label>
+  <label class="row" style="margin-top:10px"><input type="checkbox" id="iBest" ${i.best==='Y'?'checked':''}> 베스트 (제품 목록 위의 슬라이드에 나와요. 공개한 품목만 보여요)</label>
   <div class="grid3" style="margin-top:14px">
    <label class="f" style="grid-column:span 3">고객용 설명<input id="iPubDesc" value="${esc(i.pubDesc||'')}" placeholder="색상, 소재, 크기 등" maxlength="300"></label>
   </div>
@@ -96,8 +106,9 @@ function saveItem(id){
   const name=$('#iName').value.trim();if(!name){alert('품목명을 입력해주세요');return}
   const brand=askBrand($('#iBrand').value);if(brand===null)return;
   const v={name,brand,category:$('#iCat').value.trim(),cost:num($('#iCost').value),supplier:$('#iSup').value.trim(),memo:$('#iMemo').value.trim(),auto:false,
-    pub:$('#iPub').checked?'Y':'N',lead:$('#iLead').value.trim(),pubDesc:$('#iPubDesc').value.trim(),photos:ITEM_PHOTOS};
+    pub:$('#iPub').checked?'Y':'N',best:$('#iBest').checked?'Y':'N',lead:$('#iLead').value.trim(),pubDesc:$('#iPubDesc').value.trim(),photos:ITEM_PHOTOS};
   if(v.pub==='Y'&&DB.items.find(x=>x.id===id)?.pub!=='Y')v.pubAt=nowStamp();
+  if(v.best==='Y'&&DB.items.find(x=>x.id===id)?.best!=='Y')v.bestAt=nowStamp();
   addCode('supplier',v.supplier);addCode('category',v.category);
   if(id)Object.assign(DB.items.find(x=>x.id===id),v);else DB.items.push({id:ITEM_NEW_ID,createdAt:todayStr(),...v});
   save();closeModal();render();

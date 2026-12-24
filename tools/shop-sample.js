@@ -4,7 +4,9 @@ const day=n=>{const d=new Date();d.setDate(d.getDate()+n);return`${d.getFullYear
 const at=(n,t)=>`${day(n)} ${t}`;
 const PHOTO={p1:'sample/p1.jpg',p2:'sample/p2.jpg',p3:'sample/p3.jpg',p4:'sample/p4.jpg',p5:'sample/p5.jpg',p6:'sample/p6.jpg',p7:'sample/p7.jpg',p8:'sample/p8.jpg'};
 /* 예시 사진은 3D로 직접 만든 것이라 실제 제품이 아니다(tools/sample) */
-const items=[['예시 브랜드 A','탑핸들 백 블랙','가방','p1'],['예시 브랜드 B','미니 탑핸들 백 카멜','가방','p2'],['예시 브랜드 C','와이드 토트백 올리브','가방','p3'],['예시 브랜드 B','플랩 클러치 브라운','지갑','p4'],['예시 브랜드 A','스퀘어 백 아이보리','가방','p5'],['예시 브랜드 D','플랩 클러치 버건디','지갑','p6'],['예시 브랜드 C','데일리 토트백 그레이','가방','p7'],['예시 브랜드 D','플랩 클러치 베이지','지갑','p8'],['예시 브랜드 A','실크 스카프','액세서리',''],['예시 브랜드 B','가죽 로퍼','신발','']]
+const items=[['예시 브랜드 A','탑핸들 백 블랙','가방','p1'],['예시 브랜드 B','미니 탑핸들 백 카멜','가방','p2'],['예시 브랜드 C','와이드 토트백 올리브','가방','p3'],['예시 브랜드 B','플랩 클러치 브라운','지갑','p4'],['예시 브랜드 A','스퀘어 백 아이보리','가방','p5'],['예시 브랜드 D','플랩 클러치 버건디','지갑','p6'],['예시 브랜드 C','데일리 토트백 그레이','가방','p7'],['예시 브랜드 D','플랩 클러치 베이지','지갑','p8'],['예시 브랜드 A','실크 스카프','액세서리',''],['예시 브랜드 B','가죽 로퍼','신발',''],
+ // 쪽 나누기를 볼 수 있게 이름만 바꾼 예시를 더한다
+ ...Array.from({length:140},(_,i)=>[`예시 브랜드 ${'ABCD'[i*3%4]}`,`${['탑핸들 백','토트백','플랩 클러치','스퀘어 백','미니 백'][i%5]} ${['블랙','카멜','올리브','브라운','아이보리','버건디','그레이'][i%7]} ${i+1}`,i%5===2?'지갑':'가방',['p1','p3','p4','p5','p2','p7','p6','p8'][(i%5===2?[2,6,7][i%3]:[0,1,3,4,5][i%5])]])]
  .map(([brand,name,category,k],i)=>({id:'p'+i,brand,name,category,lead:'',desc:'',photos:k?(i?[k]:['p1','p5','p7']).map(x=>PHOTO[x]):[]}));
 const L=i=>[{brand:items[i].brand,name:items[i].name,qty:1,category:items[i].category,photo:items[i].photos[0]||''}];
 const none={found:false,status:'',progress:'',events:[],checked:''},noT={complete:false,events:[],checked:''},chk=at(0,'10:00');
@@ -14,11 +16,12 @@ const orders=[
  O('D-예시-02',{lines:L(4),status:'발송완료',type:'shipped',promised:day(0),courier:'CJ대한통운',clear:{found:true,status:'수입신고수리',progress:'반출완료',checked:chk,events:[{at:at(-2,'15:30'),step:'반출신고'},{at:at(-2,'13:10'),step:'수입신고수리'},{at:at(-3,'09:00'),step:'반입신고'}]},track:{complete:false,checked:chk,events:[{at:at(0,'08:42'),kind:'배송출발',where:'예시 대리점'},{at:at(0,'05:15'),kind:'간선하차',where:'예시 터미널'},{at:at(-1,'16:10'),kind:'집화처리',where:'예시 터미널'}]}}),
  O('D-예시-03',{lines:L(6),status:'해외배송중',promised:day(-2),expected:day(6)}),
  O('D-예시-04',{lines:L(9),status:'배송완료',type:'delivered',promised:day(-6),domestic:true,courier:'우체국택배',track:{complete:true,checked:chk,events:[{at:at(-6,'14:52'),kind:'배달완료',where:'예시 우체국'},{at:at(-6,'08:30'),kind:'배달준비',where:'예시 우체국'},{at:at(-7,'19:10'),kind:'접수',where:'예시 우체국'}]}})];
-const likes=Object.fromEntries(items.map((p,i)=>[p.id,[24,17,0,9,31,3,12,8,0,5][i]])),mine=new Set(['p1']);
+const likes=Object.fromEntries(items.map((p,i)=>[p.id,[24,17,0,9,31,3,12,8,0,5][i]||0])),mine=new Set(['p1']);
 let miss=0;
 window.SHOP_MOCK=async(fn,a)=>{
   if(fn==='shop_catalog')return{chat:'',biz:'사업자 정보가 표시될 자리',items};
   if(fn==='shop_banners')return[];
+  if(fn==='shop_best')return['p4','p1','p5','p2','p0','p7','p6','p3','p11','p14','p17','p22'];
   if(fn==='shop_likes')return{counts:{...likes},mine:[...mine]};
   if(fn==='shop_like'){if(a.p_on!==mine.has(a.p_item)){likes[a.p_item]+=a.p_on?1:-1;mine[a.p_on?'add':'delete'](a.p_item)}return{ok:true,n:likes[a.p_item]}}
   if(fn==='refresh')return new Promise(r=>setTimeout(r,1500));

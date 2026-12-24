@@ -1,4 +1,4 @@
-/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql */
+/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql, 베스트는 setup/7_베스트_설정.sql */
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -47,12 +47,16 @@ let SAY_T=0;
 function say(t){const el=$('#say');el.textContent=t;el.hidden=false;el.hidePopover?.();el.showPopover?.();clearTimeout(SAY_T);SAY_T=setTimeout(()=>{el.hidePopover?.();el.hidden=true},3500)}
 
 /* ---------- 물품 찾기 ---------- */
-let CAT=null,LOADERR=false;
+let CAT=null,LOADERR=false,BEST=[]; // BEST: 베스트로 지정한 품목 번호(보여줄 순서)
 const BI=brandIndex(DEFAULT_BRANDS); // '디올'로 찾아도 DIOR 제품이 나오게
-const F={q:'',cat:'전체',brand:'',sort:'new'};
+const F={q:'',cat:'전체',brand:'',sort:'new',page:1,key:''};
+const ROWS=10; // 한 쪽에 보이는 줄 수. 한 줄의 개수는 style.css의 --cols
+const cols=()=>+getComputedStyle($('#list')).getPropertyValue('--cols')||6;
 async function loadCatalog(){
   LOADERR=false;find();
-  try{CAT=await rpc('shop_catalog')}catch(e){LOADERR=true}
+  // 베스트는 없어도 되는 자료라 3초까지만 기다리고, 서버 설정 전이거나 불러오지 못하면 보이지 않는다
+  const best=Promise.race([rpc('shop_best'),new Promise((_,no)=>setTimeout(no,3000))]).catch(()=>[]);
+  try{CAT=await rpc('shop_catalog');BEST=await best;if(!Array.isArray(BEST))BEST=[]}catch(e){LOADERR=true}
   if(CAT){
     $('#brand').innerHTML='<option value="">모든 브랜드</option>'+[...new Set(CAT.items.map(p=>p.brand).filter(Boolean))].sort().map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('');
     $('#biz').textContent=CAT.biz;$('#biz').hidden=!CAT.biz;
@@ -61,17 +65,32 @@ async function loadCatalog(){
 }
 $('#sort').innerHTML='<option value="new">최근 등록순</option><option value="name">이름순</option>';
 $('#brand').innerHTML='<option value="">모든 브랜드</option>';
+const card=p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${pic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}</div>`;
+const showBest=bestRoll({el:$('#best'),esc,ico,card});
+/* 쪽 번호: 처음, 끝, 지금 쪽의 앞뒤만 보이고 사이는 줄인다 */
+function pager(at,n){
+  if(n<2)return'';
+  const near=n<=7?[...Array(n).keys()].map(i=>i+1):[...new Set([1,...[at-1,at,at+1].map(i=>Math.min(n-1,Math.max(2,i))),...(at<4?[2,3,4]:[]),...(at>n-3?[n-3,n-2,n-1]:[]),n])].sort((a,b)=>a-b);
+  const go=(p,t,label)=>`<button data-page="${p}" aria-label="${label}" ${p<1||p>n?'disabled':''}>${t}</button>`;
+  return`<nav class="pages" aria-label="제품 목록 쪽">${go(at-1,ico('M15 4l-8 8 8 8'),'이전 쪽')}${near.map((p,i)=>`${i&&p-near[i-1]>1?'<span>…</span>':''}<button data-page="${p}" aria-label="${p}쪽" ${p===at?'aria-current="page"':''}>${p}</button>`).join('')}${go(at+1,ico('M9 4l8 8-8 8'),'다음 쪽')}</nav>`;
+}
 function find(){
   if(!F.q.trim())document.body.classList.remove('below');
-  if(!CAT){$('#count').textContent='';$('#list').innerHTML=`<div class="none"><p>${LOADERR?'제품을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'제품을 불러오는 중이에요.'}</p>${LOADERR?'<button class="btn line" id="reload">다시 불러오기</button>':''}</div>`;return}
+  if(!CAT){showBest([],'');$('#count').textContent='';$('#list').innerHTML=`<div class="none"><p>${LOADERR?'제품을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'제품을 불러오는 중이에요.'}</p>${LOADERR?'<button class="btn line" id="reload">다시 불러오기</button>':''}</div>`;return}
   const cats=['전체',...new Set(CAT.items.map(p=>p.category).filter(Boolean))];
   $('#cats').innerHTML=cats.map(c=>`<button data-cat="${esc(c)}" aria-pressed="${c===F.cat}">${esc(c)}</button>`).join('');
   $('#brand').value=F.brand;$('#sort').value=F.sort;if($('#q').value!==F.q)$('#q').value=F.q;
   const w=F.q.toLowerCase().split(/\s+/).filter(Boolean);
   const l=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${brandText(p.brand,BI)} ${p.name} ${p.category} ${p.desc}`.toLowerCase().includes(x)));
   if(F.sort==='name')l.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
-  $('#count').textContent=CAT.items.length?`제품 ${l.length}개`:'';
-  $('#list').innerHTML=l.length?`<div class="grid">${l.map(p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${pic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}</div>`).join('')}</div>`
+  const key=JSON.stringify([F.q,F.cat,F.brand,F.sort]);if(key!==F.key){F.key=key;F.page=1} // 조건이 바뀌면 첫 쪽부터
+  const size=cols()*ROWS,n=Math.max(1,Math.ceil(l.length/size));F.page=Math.min(F.page,n);F.size=size;
+  // 베스트: 고른 분류와 브랜드 안에서만. 글자로 찾을 때는 브랜드 이름으로 찾은 경우에만 보인다. 둘째 쪽부터는 목록만
+  const best=F.page>1?[]:l.filter(p=>BEST.includes(p.id)&&w.every(x=>brandText(p.brand,BI).toLowerCase().includes(x))).sort((a,b)=>BEST.indexOf(a.id)-BEST.indexOf(b.id));
+  const one=F.brand||(w.length&&new Set(best.map(p=>p.brand)).size===1?best[0].brand:'');
+  showBest(best,one||(F.cat==='전체'?'':F.cat));
+  $('#count').textContent=CAT.items.length?`제품 ${l.length.toLocaleString('ko-KR')}개${n>1?` 중 ${((F.page-1)*size+1).toLocaleString('ko-KR')}~${Math.min(l.length,F.page*size).toLocaleString('ko-KR')}번째`:''}`:'';
+  $('#list').innerHTML=l.length?`<div class="grid">${l.slice((F.page-1)*size,F.page*size).map(card).join('')}</div>${pager(F.page,n)}`
     :CAT.items.length?`<div class="none"><p>조건에 맞는 제품이 없어요. 찾으시는 제품을 알려주시면 확인해 드릴게요.</p><button class="btn line" id="reset">검색 조건 지우기</button></div>`
     :'<div class="none"><p>제품을 준비하고 있어요. 곧 이곳에서 보실 수 있어요.</p></div>';
   hearts();
@@ -243,9 +262,11 @@ $('#q').addEventListener('input',e=>{F.q=e.target.value;document.body.classList.
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()}); // 휴대폰 자판을 내려 결과가 보이게
 /* 목록을 내려 보던 중이면 따라다니는 줄 바로 아래에 목록의 처음이 오게 한다 */
 function toList(){
-  const bar=$('.tools').offsetHeight||$('.find').offsetHeight,y=$('#count').getBoundingClientRect().top-bar-8;
+  const bar=$('.tools').offsetHeight||$('.find').offsetHeight,y=($('#best').hidden?$('#count'):$('#best')).getBoundingClientRect().top-bar-8;
   if(y<0)scrollBy(0,y);
 }
+/* 화면 폭이 바뀌어 한 줄의 개수가 달라지면, 보던 제품이 있는 쪽으로 다시 나눈다 */
+addEventListener('resize',()=>{const s=cols()*ROWS;if(CAT&&F.size&&s!==F.size){F.page=Math.floor((F.page-1)*F.size/s)+1;find()}});
 $('#brand').addEventListener('change',e=>{F.brand=e.target.value;find();toList()});
 $('#sort').addEventListener('change',e=>{F.sort=e.target.value;find();toList()});
 document.addEventListener('click',e=>{
@@ -256,6 +277,7 @@ document.addEventListener('click',e=>{
   if(e.target.matches('#big img'))return zoomOpen();
   const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
   if(d.cat!=null){F.cat=d.cat;find();toList();[...document.querySelectorAll('[data-cat]')].find(x=>x.dataset.cat===d.cat)?.focus({preventScroll:true})}
+  else if(d.page!=null){F.page=+d.page;find();toList();$('.pages [aria-current]')?.focus({preventScroll:true})}
   else if(d.item!=null)detail(d.item);
   else if(d.like!=null)like(d.like);
   else if(d.ph!=null)pick(+d.ph);
