@@ -81,6 +81,49 @@ function toggleBest(){
   const hid=on?todo.filter(i=>i.pub!=='Y').length:0;
   save();render();toast(on?`${todo.length}개를 베스트로 지정했어요${hid?`. 비공개인 ${hid}개는 공개해야 고객에게 보여요`:''}`:`${todo.length}개를 베스트에서 뺐어요`);
 }
+/* ---------- 품목명 끝의 괄호 숫자 정리: "아르기닌티셔츠(1)" → "아르기닌티셔츠" ----------
+   바뀔 이름을 먼저 보여주고 고른 것만 바꾼다. 수주와는 품목 번호로 이어져 있어 이름을 바꿔도 연결은 그대로이고,
+   수주에 적힌 이름도 함께 바꿔서 대시보드 집계와 수주 검색이 옛 이름과 새 이름으로 갈라지지 않게 한다. */
+const cutTail=s=>{s=String(s??'').trim();return s.replace(/(?:\s*[(（]\s*\d+\s*[)）])+$/,'').trim()||s}; // 괄호 숫자뿐인 이름은 그대로 둔다
+const hasTail=s=>cutTail(s)!==String(s??'').trim();
+const sameItem=(a,b)=>lc(nfc(a.name))===lc(nfc(b.name))&&(!a.brand||!b.brand||brandName(a.brand)===brandName(b.brand));
+let TAILS=[]; // {id,old,name(새 이름),brand,on}
+/* 지금 고른 대로 바꿨을 때 이름이 같아지는 다른 품목이 있는지 */
+function tailClash(r){const to=new Map(TAILS.filter(t=>t.on).map(t=>[t.id,t.name]));
+  return DB.items.some(i=>i.id!==r.id&&sameItem({name:to.get(i.id)??i.name,brand:i.brand},r))}
+const tailLines=(r,orders)=>orders.flatMap(o=>o.lines||[]).filter(l=>String(l.name||'').trim()===r.old.trim()&&(l.itemId?l.itemId===r.id:(l.brand||'')===(r.brand||'')));
+function tailModal(){
+  TAILS=DB.items.filter(i=>hasTail(i.name)).map(i=>({id:i.id,old:i.name,name:cutTail(i.name),brand:i.brand||'',on:false}))
+    .sort((a,b)=>a.old.localeCompare(b.old,'ko',{numeric:true}));
+  if(!TAILS.length){toast('이름 끝에 괄호 숫자가 있는 품목이 없어요');return}
+  TAILS.forEach(r=>{r.on=!tailClash(r);r.used=DB.orders.filter(o=>tailLines(r,[o]).length).length}); // 이름이 겹치면 앞의 하나만 고르고 나머지는 꺼 둔다
+  openModal(`<h2>품목명 끝 괄호 숫자 정리 <button onclick="closeModal()">닫기</button></h2>
+  <p style="margin-top:0">체크한 품목만 새 이름으로 바뀌어요. 새 이름은 직접 고칠 수도 있어요.</p>
+  <div class="grid-wrap"><table class="grid tail-grid"><thead><tr><th style="width:40px"><input type="checkbox" id="tlAll" aria-label="모두 선택" onchange="tailAll(this.checked)"></th><th style="width:130px">브랜드</th><th>지금 이름</th><th>새 이름</th><th class="n" style="width:80px">수주</th></tr></thead><tbody>
+  ${TAILS.map(r=>`<tr id="tlR_${r.id}"><td><input type="checkbox" aria-label="바꾸기" onchange="tailSet('${r.id}','on',this.checked)"></td><td>${esc(r.brand)}</td><td>${esc(r.old)}</td>
+    <td><input aria-label="새 이름" value="${esc(r.name)}" autocomplete="off" onchange="tailSet('${r.id}','name',this.value.trim())"><div class="blk-note"></div></td><td class="n">${r.used?r.used+'건':'-'}</td></tr>`).join('')}</tbody></table></div>
+  <div class="hint">이미 입력한 수주에 적힌 품목명도 함께 바뀌어요. 금액과 판매 기록은 그대로예요. 공개한 품목은 고객용 사이트에서도 새 이름으로 보여요.</div>
+  <div class="foot"><button onclick="closeModal()">취소</button><button class="primary" id="tlGo" onclick="tailSave()"></button></div>`);
+  tailSync();
+}
+/* 한 줄을 바꾸면 다른 줄의 겹침 표시도 달라지므로 표시만 모두 새로 쓴다(입력 칸은 다시 그리지 않는다) */
+function tailSync(){
+  TAILS.forEach(r=>{const tr=$('#tlR_'+r.id);tr.classList.toggle('off',!r.on);tr.querySelector('[type=checkbox]').checked=r.on;
+    tr.querySelector('.blk-note').innerHTML=!r.name?'<span class="neg">새 이름을 적어 주세요</span>':tailClash(r)?`<span class="badge b-warn">${r.on?'같은 이름의 품목이 있어요':'바꾸면 다른 품목과 이름이 같아져요'}</span>`:''});
+  const n=TAILS.filter(r=>r.on).length,go=$('#tlGo');go.textContent=`${n}개 이름 바꾸기`;go.disabled=!n;$('#tlAll').checked=n===TAILS.length;
+}
+function tailSet(id,k,v){const r=TAILS.find(x=>x.id===id);r[k]=v;if(k==='name')r.on=!!v;tailSync()}
+function tailAll(on){TAILS.forEach(r=>r.on=on);tailSync()}
+function tailSave(){
+  const todo=TAILS.filter(r=>r.on);if(!todo.length)return;
+  if(todo.some(r=>!r.name)){alert('새 이름이 비어 있는 품목이 있어요. 이름을 적거나 체크를 꺼 주세요.');return}
+  const same=todo.filter(tailClash).length;
+  if(same&&!confirm(`다른 품목과 이름이 같아지는 품목이 ${same}개 있어요.\n품목은 합쳐지지 않고 따로 남지만, 수주를 입력할 때 이름만으로 구별할 수 없어요.\n\n그래도 바꿀까요?`))return;
+  let n=0;
+  todo.forEach(r=>{const i=DB.items.find(x=>x.id===r.id);if(!i||i.name!==r.old||r.name===r.old)return; // 창을 열어 둔 사이 다른 기기에서 바뀌거나 삭제된 품목은 건드리지 않는다
+    tailLines(r,[...DB.orders,...DB.trash.orders]).forEach(l=>l.name=r.name);i.name=r.name;n++});
+  closeModal();if(n)save();render();toast(n?`품목 ${n}개의 이름을 바꿨어요`:'바뀐 이름이 없어요');
+}
 function itemModal(id){
   const i=id?DB.items.find(x=>x.id===id):{name:'',brand:'',category:'',cost:'',supplier:'',memo:''};
   ITEM_PHOTOS=[...(i.photos||[])];ITEM_NEW_ID=id||uid();

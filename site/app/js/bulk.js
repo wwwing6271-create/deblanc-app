@@ -27,7 +27,20 @@ function bulkGroups(files){
   list.forEach(g=>g.files.sort((a,b)=>depth(a)-depth(b)||by(a.webkitRelativePath||a.name,b.webkitRelativePath||b.name)));
   return{list,loose};
 }
-const bulkSame=r=>DB.items.some(i=>lc(nfc(i.name))===lc(nfc(r.name))&&(!r.brand||!i.brand||brandName(i.brand)===brandName(r.brand)));
+const bulkSame=r=>DB.items.some(i=>sameItem(i,r));
+/* 이름 끝 괄호 숫자를 빼면 등록된 품목이나 함께 등록할 다른 상품과 이름이 같아지는지 */
+const bulkTailClash=r=>{const t={name:cutTail(r.name),brand:r.brand};return bulkSame(t)||BULK.rows.some(x=>x!==r&&x.on&&sameItem(x,t))};
+/* 폴더 이름에 붙은 "(1)" 같은 숫자를 올리기 전에 뺀다. 이름이 겹치게 되는 상품은 구별할 수 있게 숫자를 남긴다. */
+function bulkTail(){
+  const todo=BULK.rows.filter(r=>r.on&&hasTail(r.name)),was=new Map(todo.map(r=>[r,r.name])),keep=[],cut=[];
+  if(!todo.length){toast('선택한 상품 중에 이름 끝에 괄호 숫자가 있는 상품이 없어요');return}
+  todo.forEach(r=>{if(bulkTailClash(r))keep.push(r);else{r.name=cutTail(r.name);cut.push(r)}});
+  const list=(a,f)=>a.slice(0,8).map(r=>'· '+f(r)).join('\n')+(a.length>8?`\n· 외 ${a.length-8}개`:'');
+  const kept=keep.length?`숫자를 빼면 다른 상품과 이름이 같아지는 ${keep.length}개는 그대로 둬요. 표에서 이름을 직접 고칠 수 있어요.\n${list(keep,r=>r.name)}`:'';
+  if(!cut.length){alert(kept);return}
+  if(!confirm([`상품 ${cut.length}개의 이름에서 끝의 괄호 숫자를 뺄까요?\n${list(cut,r=>`${was.get(r)} → ${r.name}`)}`,kept].filter(Boolean).join('\n\n'))){cut.forEach(r=>r.name=was.get(r));return}
+  renderBulk();toast(`상품 ${cut.length}개의 이름에서 괄호 숫자를 뺐어요`);
+}
 function bulkPick(files){
   const{list,loose}=bulkGroups(files),b=BULK;
   b.loose=loose;b.msg=list.length?'':'이 폴더에서 상품 사진을 찾지 못했어요. 상품마다 폴더를 만들어 사진을 넣었는지 확인해 주세요.';
@@ -65,7 +78,7 @@ function bulkSync(r){
   $('#blkN_'+r.id).innerHTML=bulkNote(r);
 }
 const bulkCount=()=>BULK.rows.filter(r=>r.on).length;
-const bulkNote=r=>[r.err?`<span class="neg">${esc(r.err)}</span>`:'',bulkSame(r)?'<span class="badge b-warn">이미 있는 품목</span>':'',r.files.length>PHOTO_MAX?`<span class="small muted">앞의 ${PHOTO_MAX}장만 올려요</span>`:''].filter(Boolean).join(' ');
+const bulkNote=r=>[r.err?`<span class="neg">${esc(r.err)}</span>`:'',bulkSame(r)?'<span class="badge b-warn">이미 있는 품목</span>':hasTail(r.name)&&bulkTailClash(r)?'<span class="small muted">숫자를 빼면 같은 이름이 있어요</span>':'',r.files.length>PHOTO_MAX?`<span class="small muted">앞의 ${PHOTO_MAX}장만 올려요</span>`:''].filter(Boolean).join(' ');
 function bulkAll(on){BULK.rows.forEach(r=>{r.on=on;if(on)bulkFill(r)});renderBulk()}
 function renderBulk(){
   const el=$('#blk');if(!el)return;
@@ -88,6 +101,7 @@ function renderBulk(){
    ${top('brand','브랜드','목록에서 고르기','dlBrands')}${top('category','분류','의류, 가방...','dlCategories')}${top('supplier','공급처','','dlSuppliers')}${top('lead','예상 납기 (고객 화면에는 안 보임)','예: 2~3주')}
    <label class="row"><input type="checkbox" id="blkC_pub" ${c.pub?'checked':''} onchange="bulkCommon('pub',this.checked,this)" ${dis}> 고객에게 공개</label>
    <label class="row"><input type="checkbox" id="blkC_best" ${c.best?'checked':''} onchange="bulkCommon('best',this.checked,this)" ${dis}> 베스트</label></div></div>
+  ${b.rows.some(r=>hasTail(r.name))?`<div class="row" style="margin-top:14px"><button class="sm" onclick="bulkTail()" ${dis}>이름 끝 괄호 숫자 빼기</button><span class="small muted">예: 티셔츠(1) → 티셔츠</span></div>`:''}
   ${b.loose?`<div class="hint">상품 폴더에 들어 있지 않은 사진 ${b.loose}장은 뺐어요.</div>`:''}
   <div class="grid-wrap" style="margin-top:18px"><table class="grid blk-grid"><thead><tr><th style="width:40px"><input type="checkbox" id="blkAll" aria-label="모두 선택" ${n===b.rows.length?'checked':''} onchange="bulkAll(this.checked)" ${dis}></th><th style="width:76px">대표 사진</th><th>품목명</th><th style="width:150px">브랜드</th><th style="width:110px">분류</th><th style="width:140px">공급처</th><th style="width:110px">예상 납기</th><th style="width:60px">공개</th><th style="width:66px">베스트</th><th class="n" style="width:56px">사진</th></tr></thead><tbody>
   ${b.rows.map(r=>`<tr id="blkR_${r.id}" class="${r.on?'':'off'}"><td>${chk(r,'on','등록')}</td>
