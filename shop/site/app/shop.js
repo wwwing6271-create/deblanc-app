@@ -1,4 +1,4 @@
-/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql */
+/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql */
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,6 +15,36 @@ const pic=(p,cat,alt='')=>p?`<img src="${esc(photo(p))}" alt="${esc(alt)}" loadi
 
 const ico=(d,x='')=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${x}<path d="${d}"/></svg>`;
 const LENS=ico('M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6','<circle cx="10.5" cy="10.5" r="7"/>');
+
+/* ---------- 하트 ----------
+   누른 사람은 이 브라우저에 만든 임의의 번호로만 구분한다. 서버 설정 전이거나 불러오지 못하면 하트를 보이지 않는다. */
+const HEART='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20.3C7.2 16.6 3.2 13.2 3.2 9a4.7 4.7 0 0 1 8.8-2.3A4.7 4.7 0 0 1 20.8 9c0 4.2-4 7.6-8.8 11.3z"/></svg>';
+let LIKE=null,VISITOR='';const LIKING=new Set();
+try{VISITOR=localStorage.getItem('dbl_visitor')||''}catch(e){}
+async function loadLikes(){
+  try{const r=await rpc('shop_likes',{p_visitor:VISITOR||null});LIKE={n:r.counts,mine:new Set(r.mine)};hearts()}catch(e){}
+}
+const heartBtn=p=>`<button class="hrt" data-like="${esc(p.id)}" hidden></button>`;
+function hearts(){ // 화면에 있는 하트 버튼을 지금 숫자로 맞춘다
+  if(!LIKE)return;
+  document.querySelectorAll('[data-like]').forEach(b=>{
+    const id=b.dataset.like,n=LIKE.n[id]||0,name=CAT.items.find(p=>p.id===id)?.name||'';
+    b.hidden=false;b.setAttribute('aria-pressed',LIKE.mine.has(id));b.setAttribute('aria-label',`${name} 하트${n?` ${n}개`:''}`);
+    b.innerHTML=HEART+(n?`<span>${n.toLocaleString('ko-KR')}</span>`:'');
+  });
+}
+async function like(id){
+  if(LIKING.has(id))return;LIKING.add(id);
+  if(!VISITOR){VISITOR=crypto.randomUUID();try{localStorage.setItem('dbl_visitor',VISITOR)}catch(e){}}
+  const on=!LIKE.mine.has(id),was=LIKE.n[id]||0;
+  const set=(o,n)=>{LIKE.mine[o?'add':'delete'](id);LIKE.n[id]=Math.max(0,n);hearts()};
+  set(on,was+(on?1:-1)); // 먼저 화면에 보이고, 저장하지 못하면 되돌린다
+  let r;try{r=await rpc('shop_like',{p_item:id,p_visitor:VISITOR,p_on:on})}catch(e){}
+  if(r?.ok)set(on,r.n);else{set(!on,was);say(r?.reason==='locked'?'하트를 너무 많이 눌렀어요. 나중에 다시 눌러 주세요.':'하트를 저장하지 못했어요. 잠시 후 다시 눌러 주세요.')}
+  LIKING.delete(id);
+}
+let SAY_T=0;
+function say(t){const el=$('#say');el.textContent=t;el.hidden=false;el.hidePopover?.();el.showPopover?.();clearTimeout(SAY_T);SAY_T=setTimeout(()=>{el.hidePopover?.();el.hidden=true},3500)}
 
 /* ---------- 물품 찾기 ---------- */
 let CAT=null,LOADERR=false;
@@ -40,20 +70,21 @@ function find(){
   const l=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${brandText(p.brand,BI)} ${p.name} ${p.category} ${p.desc}`.toLowerCase().includes(x)));
   if(F.sort==='name')l.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
   $('#count').textContent=CAT.items.length?`제품 ${l.length}개`:'';
-  $('#list').innerHTML=l.length?`<div class="grid">${l.map(p=>`<button class="item" data-item="${esc(p.id)}"><span class="pic">${pic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span>${p.lead?`<span class="ld">예상 납기 ${esc(p.lead)}</span>`:''}</button>`).join('')}</div>`
+  $('#list').innerHTML=l.length?`<div class="grid">${l.map(p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${pic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}</div>`).join('')}</div>`
     :CAT.items.length?`<div class="none"><p>조건에 맞는 제품이 없어요. 찾으시는 제품을 알려주시면 확인해 드릴게요.</p><button class="btn line" id="reset">검색 조건 지우기</button></div>`
     :'<div class="none"><p>제품을 준비하고 있어요. 곧 이곳에서 보실 수 있어요.</p></div>';
+  hearts();
 }
 function detail(id){
   const p=CAT.items.find(x=>x.id===id);if(!p)return;
   const ask=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 가격 문의드려요.`;
   $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${p.photos.length>1?`<div class="thumbs">${p.photos.map((x,i)=>`<button data-ph="${i}" aria-pressed="${!i}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>
-  <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><p class="big">가격 문의</p>${p.desc?`<p>${esc(p.desc)}</p>`:''}
-  ${p.category||p.lead?`<dl>${p.category?`<dt>분류</dt><dd>${esc(p.category)}</dd>`:''}${p.lead?`<dt>예상 납기</dt><dd>주문 후 ${esc(p.lead)}</dd>`:''}</dl>`:''}
+  <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><div class="ph"><p class="big">가격 문의</p>${heartBtn(p)}</div>${p.desc?`<p>${esc(p.desc)}</p>`:''}
+  ${p.category?`<dl><dt>분류</dt><dd>${esc(p.category)}</dd></dl>`:''}
   <p class="fine">${CAT.chat?'누르면 문의 문구가 복사되고 카카오톡 오픈채팅방이 열려요. 채팅방에 붙여넣어 보내주세요.':'아래 문구를 복사해 주문하시던 채널로 보내주세요.'}</p>
   ${CAT.chat?`<a class="btn" id="chat" href="${esc(CAT.chat)}" target="_blank" rel="noopener" data-t="${esc(ask)}">가격 문의하기</a>`:`<button class="btn" id="copy" data-t="${esc(ask)}">문의 문구 복사하기</button>`}
   <button class="btn line" id="close">닫기</button></div></div>`;
-  $('#dlg')._p=p;$('#dlg')._i=0;$('#dlg').showModal();
+  $('#dlg')._p=p;$('#dlg')._i=0;hearts();$('#dlg').showModal();
 }
 function pick(i){ // 상세 화면의 큰 사진을 i번째로 바꾼다
   const p=$('#dlg')._p;$('#dlg')._i=i;$('#big').innerHTML=pic(p.photos[i],p.category,p.name);
@@ -200,6 +231,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
   if(d.cat!=null){F.cat=d.cat;find();[...document.querySelectorAll('[data-cat]')].find(x=>x.dataset.cat===d.cat)?.focus()}
   else if(d.item!=null)detail(d.item);
+  else if(d.like!=null)like(d.like);
   else if(d.ph!=null)pick(+d.ph);
   else if(b.id==='mag')zoomOpen();
   else if(d.zs!=null)zoomGo(+d.zs);
@@ -207,7 +239,7 @@ document.addEventListener('click',e=>{
   else if(b.id==='zx')$('#zoom').close();
   else if(d.o!=null){SEL=+d.o;order();document.querySelector(`[data-o="${SEL}"]`).focus({preventScroll:true})}
   else if(b.id==='reset'){Object.assign(F,{q:'',cat:'전체',brand:''});find()}
-  else if(b.id==='reload')loadCatalog();
+  else if(b.id==='reload')loadCatalog().then(loadLikes);
   else if(b.id==='again'){RES=null;clearTimeout(LIVE_T);$('#nm').value=$('#ph').value='';err('');order();$('#nm').focus()}
   else if(b.id==='close')$('#dlg').close();
   else if(b.id==='chat')navigator.clipboard?.writeText(d.t).catch(()=>{}); // 링크는 그대로 열린다
@@ -217,5 +249,5 @@ function route(){const v=location.hash==='#order'?'order':'find';$('#vFind').hid
   document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0)}
 addEventListener('hashchange',route);
 $('#still').innerHTML=stillArt();$('#askScene').innerHTML=scene(2);
-order();route();loadCatalog();
+order();route();loadCatalog().then(loadLikes);
 }

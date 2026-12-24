@@ -53,6 +53,18 @@ async function addPhotos(files){
   const msg=[r.bad.length?`열 수 없는 사진 ${r.bad.length}장은 뺐어요. JPG나 PNG로 올려주세요.\n${r.bad.slice(0,5).map(f=>f.name).join(', ')}`:'',r.error?'사진을 모두 올리지 못했어요: '+r.error:'',over?`사진은 ${PHOTO_MAX}장까지라 ${over}장은 뺐어요.`:''].filter(Boolean).join('\n\n');
   if(msg)alert(msg);
 }
+/* 고객이 누른 하트 수: 품목 번호 → {n:지금까지, m:최근 30일}. 서버(setup/5_하트_설정.sql)에서 읽기만 하고 품목 자료에는 저장하지 않는다.
+   아직 못 읽었으면 null이고 화면에는 '-'로 보인다. */
+let LIKES=null,LIKES_AT=0;
+const likeN=id=>LIKES?.[id]?.n||0;
+const likeText=id=>LIKES?`${likeN(id).toLocaleString('ko-KR')}개 (최근 30일 ${(LIKES[id]?.m||0).toLocaleString('ko-KR')}개)`:'';
+async function loadLikes(){ // 품목 화면을 열 때 읽고, 1분 안에는 다시 읽지 않는다
+  if(Date.now()-LIKES_AT<60000)return;LIKES_AT=Date.now();
+  if(PREVIEW){LIKES=Object.fromEntries(DB.items.map((i,x)=>[i.id,{n:x*7%23,m:x*7%23>>1}]));return}
+  const{data,error}=await SB.rpc('like_stats');if(error)return;
+  const changed=JSON.stringify(data)!==JSON.stringify(LIKES);LIKES=data;
+  if(changed&&TAB==='items'&&canRedraw())render();
+}
 function togglePub(id){const i=DB.items.find(x=>x.id===id);if(!i)return;
   if(i.pub==='Y')i.pub='N';else{i.pub='Y';i.pubAt=nowStamp()}
   save();toast(i.pub==='Y'?'고객용 사이트에 공개했어요':'고객용 사이트에서 숨겼어요');render()}
@@ -66,13 +78,13 @@ function itemModal(id){
    <label class="f">분류<input id="iCat" list="dlCategories" value="${esc(i.category||'')}" placeholder="가방, 지갑, 신발..."></label>
    <label class="f">기본 원가<input id="iCost" inputmode="numeric" value="${i.cost===''?'':num(i.cost).toLocaleString('ko-KR')}"></label>
    <label class="f">공급처 (가져오는 분)<input id="iSup" list="dlSuppliers" value="${esc(i.supplier||'')}"></label>
+   <label class="f">예상 납기 (고객 화면에는 안 보임)<input id="iLead" value="${esc(i.lead||'')}" placeholder="예: 2~3주" maxlength="30"></label>
    <label class="f" style="grid-column:span 3">메모<input id="iMemo" value="${esc(i.memo||'')}"></label>
   </div><div class="hint">기본 원가는 수주 입력 때 자동으로 채워지는 값이에요. 판매가는 주문마다 수주에서 입력하고, 집계도 수주에 입력한 금액으로 계산됩니다.</div>
   <h3 style="margin-top:22px">고객용 사이트</h3>
   <label class="row"><input type="checkbox" id="iPub" ${i.pub==='Y'?'checked':''}> 고객에게 공개 (물품 찾기에 나와요)</label>
   <div class="grid3" style="margin-top:14px">
-   <label class="f">예상 납기 (고객에게 보임)<input id="iLead" value="${esc(i.lead||'')}" placeholder="예: 2~3주" maxlength="30"></label>
-   <label class="f" style="grid-column:span 2">고객용 설명<input id="iPubDesc" value="${esc(i.pubDesc||'')}" placeholder="색상, 소재, 크기 등" maxlength="300"></label>
+   <label class="f" style="grid-column:span 3">고객용 설명<input id="iPubDesc" value="${esc(i.pubDesc||'')}" placeholder="색상, 소재, 크기 등" maxlength="300"></label>
   </div>
   <div class="photos" id="iPhotos"></div>
   <div class="hint">원가, 공급처, 메모는 고객용 사이트로 나가지 않아요. 가격은 '가격 문의'로 표시돼요.</div>

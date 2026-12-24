@@ -31,10 +31,16 @@ nav a[aria-current]{color:var(--ink);font-weight:600;border-color:var(--gold)}
 .chips [aria-pressed=true]{color:var(--ink);font-weight:600;border-color:var(--gold)}
 .sel{display:flex;gap:8px}.sel select{height:44px;width:auto}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px 20px;padding-bottom:72px}
-.item{border:0;background:none;padding:0;text-align:left;display:block;width:100%}
-.item .pic{display:block;position:relative;background:#efe9df;overflow:hidden}.item svg,.item img{display:block;width:100%;aspect-ratio:1;object-fit:cover;transition:transform .35s}.item:hover :is(svg,img){transform:scale(1.04)}
-.item b{display:block;font-weight:500}.item .br,.item .ld{font-size:14px;color:var(--ink2);display:block}.item .br{margin-top:14px}
+.item{position:relative}.item .open{border:0;background:none;padding:0;text-align:left;display:block;width:100%}
+.item .pic{display:block;position:relative;background:#efe9df;overflow:hidden}.item .pic :is(svg,img){display:block;width:100%;aspect-ratio:1;object-fit:cover;transition:transform .35s}.item .open:hover .pic :is(svg,img){transform:scale(1.04)}
+.item b{display:block;font-weight:500}.item .br{font-size:14px;color:var(--ink2);display:block}.item .br{margin-top:14px}
 .item .pr{display:block;font-weight:600;margin-top:4px}
+.hrt{display:inline-flex;align-items:center;gap:6px;min-width:44px;height:44px;padding:0;border:0;background:none;color:var(--ink2);font-size:15px;font-variant-numeric:tabular-nums}
+.hrt svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;transition:transform .2s}.hrt:hover svg{stroke:var(--gold-ink)}.hrt:active svg{transform:scale(.88)}
+.hrt[aria-pressed=true]{color:var(--gold-ink)}.hrt[aria-pressed=true] svg{fill:var(--gold);stroke:var(--gold)}
+.item .hrt{position:absolute;right:0;bottom:-9px;justify-content:flex-end}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#say{position:fixed;inset:auto auto 28px 50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);padding:12px 20px;border:0;border-radius:3px;background:var(--ink);color:#fff;font-size:15px}
 .none{padding:60px 0 90px;text-align:center;color:var(--ink2)}.none .btn{margin-top:18px}
 /* 주문 조회 */
 .ask{background:var(--sand);overflow:clip}
