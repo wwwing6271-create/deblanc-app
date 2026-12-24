@@ -255,7 +255,7 @@ function renderItems(){
   bindGrid('items');
 }
 function itemDetail(id){
-  const i=DB.items.find(x=>x.id===id);if(!i)return;const st=itemStats(id);
+  const i=DB.items.find(x=>x.id===id);if(!i)return;const st=itemStats(id),odd=itemOdd(i),oddNames=[...new Set(odd.map(l=>lineNm(l)))];
   const hist=[];DB.orders.forEach(o=>o.lines.forEach(l=>{if(l.itemId===id)hist.push({o,l})}));
   hist.sort((a,b)=>b.o.date.localeCompare(a.o.date));
   openModal(`<h2>품목 상세 · ${esc(itemLabel(i))} <button onclick="closeModal()">닫기</button></h2>
@@ -265,6 +265,7 @@ function itemDetail(id){
   <h3>판매 내역 <span class="muted small">행을 ${IS_TOUCH?'누르면':'더블클릭하면'} 수주 상세</span></h3>
   ${hist.length?`<div class="grid-wrap short"><table class="grid"><thead><tr><th>주문일</th><th>고객</th><th class="n">수량</th><th class="n">원가</th><th class="n">판매가</th><th class="n">이익</th><th>진행상황</th></tr></thead><tbody>
   ${hist.map(({o,l})=>`<tr ${IS_TOUCH?'onclick':'ondblclick'}="orderModal('${o.id}')"><td>${fmtDate(o.date)}</td><td>${esc(custName(o.customerId))}</td><td class="n">${l.qty}</td><td class="n">${won(l.cost)}</td><td class="n">${won(l.price)}</td><td class="n">${won(lineSales(l)-lineCost(l))}</td><td><span class="st">${o.status}</span></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">아직 판매 내역이 없습니다</div>'}
+  ${odd.length?`<div class="row" style="margin-top:14px"><span class="small muted">수주에 다른 이름으로 적힌 곳이 ${odd.length}곳 있어요: ${esc(oddNames.slice(0,3).join(', '))}${oddNames.length>3?` 외 ${oddNames.length-3}개`:''}</span><button class="sm" onclick="fixOdd('${id}')">지금 품목명으로 맞추기</button></div>`:''}
   <div class="foot"><button class="danger" onclick="delItem('${id}')">삭제</button><div class="grow"></div><button class="primary" onclick="itemModal('${id}')">정보 수정</button></div>`);
 }
 

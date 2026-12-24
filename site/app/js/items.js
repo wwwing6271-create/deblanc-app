@@ -81,9 +81,23 @@ function toggleBest(){
   const hid=on?todo.filter(i=>i.pub!=='Y').length:0;
   save();render();toast(on?`${todo.length}개를 베스트로 지정했어요${hid?`. 비공개인 ${hid}개는 공개해야 고객에게 보여요`:''}`:`${todo.length}개를 베스트에서 뺐어요`);
 }
+/* ---------- 품목명 바꾸기: 수주에 적힌 이름도 함께 ----------
+   수주의 품목 줄은 품목 번호(itemId)와 이름을 함께 갖고 있고, 고객용 주문 조회는 그 이름을 그대로 읽는다. 그래서 품목명을 바꿀 때 연결된 줄의 이름도 바꾼다.
+   - 번호가 없는 예전 줄은 이름과 브랜드가 같은 품목이 하나뿐일 때만 같은 품목으로 보고, 이때 번호도 채운다.
+   - 수주에서 직접 다르게 고쳐 적은 이름은 두고, 품목 상세에서 맞출 수 있게 한다(itemOdd). */
+const lineNm=l=>String(l.name||'').trim();
+function itemLines(i,orders){
+  const nm=lineNm(i),br=i.brand||'',only=[...DB.items,...DB.trash.items].filter(x=>lineNm(x)===nm&&(x.brand||'')===br).length===1;
+  return orders.flatMap(o=>o.lines||[]).filter(l=>lineNm(l)===nm&&(l.itemId?l.itemId===i.id:only&&(l.brand||'')===br));
+}
+function renameItem(i,name){if(i.name===name)return;
+  itemLines(i,[...DB.orders,...DB.trash.orders]).forEach(l=>{l.name=name;l.itemId=i.id});i.name=name}
+const itemOdd=i=>[...DB.orders,...DB.trash.orders].flatMap(o=>o.lines||[]).filter(l=>l.itemId===i.id&&lineNm(l)!==lineNm(i));
+function fixOdd(id){const i=DB.items.find(x=>x.id===id);if(!i)return;const odd=itemOdd(i);
+  if(!odd.length||!confirm(`수주에 적힌 이름 ${odd.length}곳을 '${i.name}'(으)로 맞출까요?`))return;
+  odd.forEach(l=>l.name=i.name);save();render();itemDetail(id);toast('수주에 적힌 이름을 맞췄어요')}
 /* ---------- 품목명 끝의 괄호 숫자 정리: "아르기닌티셔츠(1)" → "아르기닌티셔츠" ----------
-   바뀔 이름을 먼저 보여주고 고른 것만 바꾼다. 수주와는 품목 번호로 이어져 있어 이름을 바꿔도 연결은 그대로이고,
-   수주에 적힌 이름도 함께 바꿔서 대시보드 집계와 수주 검색이 옛 이름과 새 이름으로 갈라지지 않게 한다. */
+   바뀔 이름을 먼저 보여주고 고른 것만 바꾼다. */
 const cutTail=s=>{s=String(s??'').trim();return s.replace(/(?:\s*[(（]\s*\d+\s*[)）])+$/,'').trim()||s}; // 괄호 숫자뿐인 이름은 그대로 둔다
 const hasTail=s=>cutTail(s)!==String(s??'').trim();
 const sameItem=(a,b)=>lc(nfc(a.name))===lc(nfc(b.name))&&(!a.brand||!b.brand||brandName(a.brand)===brandName(b.brand));
@@ -91,12 +105,11 @@ let TAILS=[]; // {id,old,name(새 이름),brand,on}
 /* 지금 고른 대로 바꿨을 때 이름이 같아지는 다른 품목이 있는지 */
 function tailClash(r){const to=new Map(TAILS.filter(t=>t.on).map(t=>[t.id,t.name]));
   return DB.items.some(i=>i.id!==r.id&&sameItem({name:to.get(i.id)??i.name,brand:i.brand},r))}
-const tailLines=(r,orders)=>orders.flatMap(o=>o.lines||[]).filter(l=>String(l.name||'').trim()===r.old.trim()&&(l.itemId?l.itemId===r.id:(l.brand||'')===(r.brand||'')));
 function tailModal(){
   TAILS=DB.items.filter(i=>hasTail(i.name)).map(i=>({id:i.id,old:i.name,name:cutTail(i.name),brand:i.brand||'',on:false}))
     .sort((a,b)=>a.old.localeCompare(b.old,'ko',{numeric:true}));
   if(!TAILS.length){toast('이름 끝에 괄호 숫자가 있는 품목이 없어요');return}
-  TAILS.forEach(r=>{r.on=!tailClash(r);r.used=DB.orders.filter(o=>tailLines(r,[o]).length).length}); // 이름이 겹치면 앞의 하나만 고르고 나머지는 꺼 둔다
+  TAILS.forEach(r=>{r.on=!tailClash(r);const i=DB.items.find(x=>x.id===r.id),ls=new Set(itemLines(i,DB.orders));r.used=DB.orders.filter(o=>o.lines.some(l=>ls.has(l))).length}); // 이름이 겹치면 앞의 하나만 고르고 나머지는 꺼 둔다
   openModal(`<h2>품목명 끝 괄호 숫자 정리 <button onclick="closeModal()">닫기</button></h2>
   <p style="margin-top:0">체크한 품목만 새 이름으로 바뀌어요. 새 이름은 직접 고칠 수도 있어요.</p>
   <div class="grid-wrap"><table class="grid tail-grid"><thead><tr><th style="width:40px"><input type="checkbox" id="tlAll" aria-label="모두 선택" onchange="tailAll(this.checked)"></th><th style="width:130px">브랜드</th><th>지금 이름</th><th>새 이름</th><th class="n" style="width:80px">수주</th></tr></thead><tbody>
@@ -121,7 +134,7 @@ function tailSave(){
   if(same&&!confirm(`다른 품목과 이름이 같아지는 품목이 ${same}개 있어요.\n품목은 합쳐지지 않고 따로 남지만, 수주를 입력할 때 이름만으로 구별할 수 없어요.\n\n그래도 바꿀까요?`))return;
   let n=0;
   todo.forEach(r=>{const i=DB.items.find(x=>x.id===r.id);if(!i||i.name!==r.old||r.name===r.old)return; // 창을 열어 둔 사이 다른 기기에서 바뀌거나 삭제된 품목은 건드리지 않는다
-    tailLines(r,[...DB.orders,...DB.trash.orders]).forEach(l=>l.name=r.name);i.name=r.name;n++});
+    renameItem(i,r.name);n++});
   closeModal();if(n)save();render();toast(n?`품목 ${n}개의 이름을 바꿨어요`:'바뀐 이름이 없어요');
 }
 function itemModal(id){
@@ -136,7 +149,7 @@ function itemModal(id){
    <label class="f">공급처 (가져오는 분)<input id="iSup" list="dlSuppliers" value="${esc(i.supplier||'')}"></label>
    <label class="f">예상 납기 (고객 화면에는 안 보임)<input id="iLead" value="${esc(i.lead||'')}" placeholder="예: 2~3주" maxlength="30"></label>
    <label class="f" style="grid-column:span 3">메모<input id="iMemo" value="${esc(i.memo||'')}"></label>
-  </div><div class="hint">기본 원가는 수주 입력 때 자동으로 채워지는 값이에요. 판매가는 주문마다 수주에서 입력하고, 집계도 수주에 입력한 금액으로 계산됩니다.</div>
+  </div><div class="hint">${id?'품목명을 바꾸면 이미 입력한 수주에도 바뀐 이름으로 나와요. ':''}기본 원가는 수주 입력 때 자동으로 채워지는 값이에요. 판매가는 주문마다 수주에서 입력하고, 집계도 수주에 입력한 금액으로 계산됩니다.</div>
   <h3 style="margin-top:22px">고객용 사이트</h3>
   <label class="row"><input type="checkbox" id="iPub" ${i.pub==='Y'?'checked':''}> 고객에게 공개 (물품 찾기에 나와요)</label>
   <label class="row" style="margin-top:10px"><input type="checkbox" id="iBest" ${i.best==='Y'?'checked':''}> 베스트 (제품 목록 위의 슬라이드에 나와요. 공개한 품목만 보여요)</label>
@@ -157,7 +170,8 @@ function saveItem(id){
   if(v.pub==='Y'&&DB.items.find(x=>x.id===id)?.pub!=='Y')v.pubAt=nowStamp();
   if(v.best==='Y'&&DB.items.find(x=>x.id===id)?.best!=='Y')v.bestAt=nowStamp();
   addCode('supplier',v.supplier);addCode('category',v.category);
-  if(id)Object.assign(DB.items.find(x=>x.id===id),v);else DB.items.push({id:ITEM_NEW_ID,createdAt:todayStr(),...v});
+  const cur=DB.items.find(x=>x.id===id);if(cur)renameItem(cur,name); // 브랜드를 바꾸기 전 값으로 수주를 찾는다
+  if(id)Object.assign(cur,v);else DB.items.push({id:ITEM_NEW_ID,createdAt:todayStr(),...v});
   save();closeModal();render();
 }
 function delItem(id){if(!DB.items.some(x=>x.id===id)){toast('이미 삭제된 품목이에요');return}if(!confirm("품목을 삭제할까요? (이미 입력한 수주 기록은 그대로 남아요)\n삭제한 품목은 '삭제 여부 Y'로 조회해서 복원할 수 있어요."))return;softDelete('items',id);closeModal();save();render()}
