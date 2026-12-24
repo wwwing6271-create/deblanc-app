@@ -1,4 +1,4 @@
-/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql */
+/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql */
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -62,6 +62,7 @@ async function loadCatalog(){
 $('#sort').innerHTML='<option value="new">최근 등록순</option><option value="name">이름순</option>';
 $('#brand').innerHTML='<option value="">모든 브랜드</option>';
 function find(){
+  document.body.classList.toggle('searching',!!F.q.trim());
   if(!CAT){$('#count').textContent='';$('#list').innerHTML=`<div class="none"><p>${LOADERR?'제품을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'제품을 불러오는 중이에요.'}</p>${LOADERR?'<button class="btn line" id="reload">다시 불러오기</button>':''}</div>`;return}
   const cats=['전체',...new Set(CAT.items.map(p=>p.category).filter(Boolean))];
   $('#cats').innerHTML=cats.map(c=>`<button data-cat="${esc(c)}" aria-pressed="${c===F.cat}">${esc(c)}</button>`).join('');
@@ -74,6 +75,16 @@ function find(){
     :CAT.items.length?`<div class="none"><p>조건에 맞는 제품이 없어요. 찾으시는 제품을 알려주시면 확인해 드릴게요.</p><button class="btn line" id="reset">검색 조건 지우기</button></div>`
     :'<div class="none"><p>제품을 준비하고 있어요. 곧 이곳에서 보실 수 있어요.</p></div>';
   hearts();
+}
+/* 배너의 버튼: 제품 목록, 분류, 브랜드로 옮겨 간다. 내 주문 조회는 링크가 그대로 처리한다 */
+function bannerGo(link){
+  const[k,v]=[link.split(':')[0],link.slice(link.indexOf(':')+1)];
+  if(k==='cat')Object.assign(F,{q:'',cat:v,brand:''});else if(k==='brand')Object.assign(F,{q:'',cat:'전체',brand:v});
+  if(CAT){ // 그 사이 없어진 분류나 브랜드면 전체를 보인다
+    if(!CAT.items.some(p=>p.category===F.cat))F.cat='전체';
+    if(!CAT.items.some(p=>p.brand===F.brand))F.brand='';
+  }
+  find();$('#listTop').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 }
 function detail(id){
   const p=CAT.items.find(x=>x.id===id);if(!p)return;
@@ -89,6 +100,13 @@ function detail(id){
 function pick(i){ // 상세 화면의 큰 사진을 i번째로 바꾼다
   const p=$('#dlg')._p;$('#dlg')._i=i;$('#big').innerHTML=pic(p.photos[i],p.category,p.name);
   document.querySelectorAll('[data-ph]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.ph===i));
+}
+
+/* 목록에 없는 제품 문의: 문구를 복사하고, 오픈채팅방 주소가 있으면 함께 연다 */
+function askNew(b){
+  const t='안녕하세요, 찾는 제품이 있어 문의드려요. 브랜드: / 제품 이름: ';
+  navigator.clipboard.writeText(t).then(()=>say(CAT?.chat?'문의 문구를 복사했어요. 채팅방에 붙여넣어 주세요.':'문의 문구를 복사했어요. 주문하시던 채널로 보내주세요.'),()=>b.textContent=t);
+  if(CAT?.chat)window.open(CAT.chat,'_blank','noopener');
 }
 
 /* ---------- 사진 크게 보기 ---------- */
@@ -220,7 +238,8 @@ $('#f').addEventListener('submit',async e=>{
 $('#ph').addEventListener('input',e=>{const n=e.target.value.replace(/\D/g,'').slice(0,11);e.target.value=n.length>7?`${n.slice(0,3)}-${n.slice(3,-4)}-${n.slice(-4)}`:n.length>3?`${n.slice(0,3)}-${n.slice(3)}`:n});
 
 /* ---------- 공통 ---------- */
-$('#q').addEventListener('input',e=>{F.q=e.target.value;find()});
+// 찾는 동안에는 배너를 접어 결과가 바로 보이게 한다. 주문 조회 화면에서 찾으면 물품 찾기로 옮긴다
+$('#q').addEventListener('input',e=>{F.q=e.target.value;if(F.q&&location.hash==='#order')location.hash='#find';find()});
 $('#brand').addEventListener('change',e=>{F.brand=e.target.value;find()});
 $('#sort').addEventListener('change',e=>{F.sort=e.target.value;find()});
 document.addEventListener('click',e=>{
@@ -239,6 +258,7 @@ document.addEventListener('click',e=>{
   else if(b.id==='zk')zoomToggle();
   else if(b.id==='zx')$('#zoom').close();
   else if(d.o!=null){SEL=+d.o;order();document.querySelector(`[data-o="${SEL}"]`).focus({preventScroll:true})}
+  else if(b.id==='askNew')askNew(b);
   else if(b.id==='reset'){Object.assign(F,{q:'',cat:'전체',brand:''});find()}
   else if(b.id==='reload')loadCatalog().then(loadLikes);
   else if(b.id==='again'){RES=null;clearTimeout(LIVE_T);$('#nm').value=$('#ph').value='';err('');order();$('#nm').focus()}
@@ -251,6 +271,6 @@ document.addEventListener('click',e=>{
 function route(){const v=location.hash==='#order'?'order':'find';$('#vFind').hidden=v!=='find';$('#vOrder').hidden=v!=='order';
   document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0)}
 addEventListener('hashchange',route);
-$('#still').innerHTML=stillArt();$('#askScene').innerHTML=scene(2);
 order();route();loadCatalog().then(loadLikes);
+banner({el:$('#bn'),load:()=>rpc('shop_banners'),photo,esc,ico,go:bannerGo});
 }
