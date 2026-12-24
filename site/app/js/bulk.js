@@ -112,15 +112,11 @@ async function bulkSave(){
   const done=[];let stop='',skipped=0;
   try{
     for(const[i,r]of todo.entries()){
-      const photos=[];let bad=0;
-      for(const f of r.files.slice(0,PHOTO_MAX)){
-        bulkProg(`${todo.length}개 중 ${i+1}번째 올리는 중 · ${r.name}`);
-        const p=await putPhoto(r.id,f);
-        if(p.path)photos.push(p.path);else if(p.bad)bad++;else{stop=p.error;break}
-      }
-      if(stop){r.err='아직 올리지 못했어요';break}
+      const files=r.files.slice(0,PHOTO_MAX),step=n=>bulkProg(`상품 ${todo.length}개 중 ${i+1}번째 · ${r.name} · 사진 ${n}/${files.length}`);step(0);
+      const{paths:photos,bad,error}=await putPhotos(r.id,files,step,r.up??=new Map()); // 끊긴 뒤 다시 누르면 올린 사진은 건너뛴다
+      if(error){stop=error;r.err='아직 다 올리지 못했어요';break}
       if(!photos.length){r.err='사진을 열 수 없어요. JPG나 PNG로 바꿔 주세요.';continue}
-      skipped+=bad;
+      skipped+=bad.length;
       done.push({r,item:{id:r.id,createdAt:todayStr(),name:r.name,brand:r.brand,category:r.category,cost:0,supplier:r.supplier,memo:'',auto:false,pub:r.pub?'Y':'N',lead:r.lead,pubDesc:'',photos,...(r.pub?{pubAt:nowStamp()}:{})}});
     }
     if(done.length){

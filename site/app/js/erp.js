@@ -218,7 +218,7 @@ function itemDetail(id){
   hist.sort((a,b)=>b.o.date.localeCompare(a.o.date));
   openModal(`<h2>품목 상세 · ${esc(itemLabel(i))} <button onclick="closeModal()">닫기</button></h2>
   ${detailGrid([['브랜드',esc(i.brand)],['품목명',esc(i.name)],['분류',esc(i.category)],['공급처',esc(i.supplier)],['기본 원가',won(i.cost)],['등록',[i.createdAt?fmtDate(i.createdAt):'',i.auto?'수주에서 자동 등록':'직접 등록'].filter(Boolean).join(' · ')],['메모',esc(i.memo)],['고객 공개',i.pub==='Y'?'공개':'비공개'],['예상 납기',esc(i.lead)],['고객용 설명',esc(i.pubDesc)]])}
-  ${i.photos?.length?`<div class="photos">${i.photos.map(p=>`<div class="ph"><img src="${esc(photoUrl(p))}" alt="품목 사진"></div>`).join('')}</div>`:''}
+  ${i.photos?.length?`<div class="photos">${i.photos.map(p=>`<div class="ph"><a href="${esc(photoUrl(p))}" target="_blank" rel="noopener"><img src="${esc(thumbUrl(p))}" alt="품목 사진" loading="lazy"></a></div>`).join('')}</div>`:''}
   <div class="mini-kpis"><div><span>판매 수량</span><b>${st.qty}개</b></div><div><span>누적 판매액</span><b>${won(st.sales)}</b></div><div><span>누적 이익</span><b>${won(st.sales-st.cost)}</b></div><div><span>실제 평균 마진</span><b>${pct(st.sales-st.cost,st.sales)}</b></div></div>
   <h3>판매 내역 <span class="muted small">행을 ${IS_TOUCH?'누르면':'더블클릭하면'} 수주 상세</span></h3>
   ${hist.length?`<div class="grid-wrap short"><table class="grid"><thead><tr><th>주문일</th><th>고객</th><th class="n">수량</th><th class="n">원가</th><th class="n">판매가</th><th class="n">이익</th><th>진행상황</th></tr></thead><tbody>

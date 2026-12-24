@@ -9,6 +9,7 @@ async function rpc(fn,args={}){
   return r.json();
 }
 const photo=p=>/^data:image\//.test(p)?p:`${CONFIG.SUPABASE_URL}/storage/v1/object/public/item-photos/${p.split('/').map(encodeURIComponent).join('/')}`;
+const small=p=>photo(p.replace(/_t\.jpg$/,'_s.jpg')); // 작은 사진이 함께 올라간 것만 작은 사진을 쓴다(관리 사이트 items.js와 같은 규칙)
 const kind=c=>/지갑/.test(c)?'wallet':/신발|슈즈/.test(c)?'shoe':/액세서리|스카프|의류/.test(c)?'scarf':/백팩/.test(c)?'pack':'flap';
 const pic=(p,cat,alt='')=>p?`<img src="${esc(photo(p))}" alt="${esc(alt)}" loading="lazy">`:art(kind(cat||''),'#bfae95');
 
@@ -43,7 +44,7 @@ function find(){
 function detail(id){
   const p=CAT.items.find(x=>x.id===id);if(!p)return;
   const ask=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 가격 문의드려요.`;
-  $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${p.photos.length>1?`<div class="thumbs">${p.photos.map((x,i)=>`<button data-ph="${i}" aria-pressed="${!i}" aria-label="사진 ${i+1}"><img src="${esc(photo(x))}" alt=""></button>`).join('')}</div>`:''}</div>
+  $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${p.photos.length>1?`<div class="thumbs">${p.photos.map((x,i)=>`<button data-ph="${i}" aria-pressed="${!i}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>
   <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><p class="big">가격 문의</p>${p.desc?`<p>${esc(p.desc)}</p>`:''}
   ${p.category||p.lead?`<dl>${p.category?`<dt>분류</dt><dd>${esc(p.category)}</dd>`:''}${p.lead?`<dt>예상 납기</dt><dd>주문 후 ${esc(p.lead)}</dd>`:''}</dl>`:''}
   <p class="fine">${CAT.chat?'누르면 문의 문구가 복사되고 카카오톡 오픈채팅방이 열려요. 채팅방에 붙여넣어 보내주세요.':'아래 문구를 복사해 주문하시던 채널로 보내주세요.'}</p>

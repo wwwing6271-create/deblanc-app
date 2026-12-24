@@ -1,38 +1,57 @@
 /* ================= 품목 ================= */
 /* 사진은 Supabase 보관함(item-photos)에 올리고 품목에는 파일 경로만 저장한다. 미리보기에서는 올리지 않고 화면에만 둔다. */
 let ITEM_PHOTOS=[],ITEM_NEW_ID='',PHOTO_BUSY=0;
-const PHOTO_MAX=10;
+const PHOTO_MAX=50;
 const photoUrl=p=>/^data:/.test(p)?p:`${CONFIG.SUPABASE_URL}/storage/v1/object/public/item-photos/${p}`;
+/* 작은 사진: 작은 사진을 함께 올린 것(_t.jpg)만 있고, 예전에 올린 사진은 큰 사진을 그대로 쓴다 */
+const thumbUrl=p=>photoUrl(p.replace(/_t\.jpg$/,'_s.jpg'));
 function renderPhotos(){
   const el=$('#iPhotos');if(!el)return;
-  el.innerHTML=ITEM_PHOTOS.map((p,i)=>`<div class="ph"><img src="${esc(photoUrl(p))}" alt="사진 ${i+1}">
+  el.innerHTML=ITEM_PHOTOS.map((p,i)=>`<div class="ph"><img src="${esc(thumbUrl(p))}" alt="사진 ${i+1}" loading="lazy">
     <div class="row">${i?`<button class="sm" onclick="ITEM_PHOTOS.unshift(ITEM_PHOTOS.splice(${i},1)[0]);renderPhotos()">대표로</button>`:'<span class="small muted">대표 사진</span>'}<button class="sm danger" onclick="ITEM_PHOTOS.splice(${i},1);renderPhotos()">빼기</button></div></div>`).join('')
-    +(ITEM_PHOTOS.length<PHOTO_MAX?`<label class="btn">${PHOTO_BUSY?'올리는 중...':'+ 사진 추가'}<input type="file" id="iFile" accept="image/*" multiple style="display:none" onchange="addPhotos(this.files)" ${PHOTO_BUSY?'disabled':''}></label>`:'');
+    +(ITEM_PHOTOS.length<PHOTO_MAX?`<label class="btn"><span id="iProg">${PHOTO_BUSY?'올리는 중...':'+ 사진 추가'}</span><input type="file" id="iFile" accept="image/*" multiple style="display:none" onchange="addPhotos(this.files)" ${PHOTO_BUSY?'disabled':''}></label>`:'');
 }
 async function shrinkPhoto(f,max=1200){
   const b=await createImageBitmap(f);const k=Math.min(1,max/Math.max(b.width,b.height));
   const c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
-  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);b.close();
   return c; // 새로 그리면서 촬영 위치 같은 사진 속 정보도 함께 빠진다
 }
-/* 사진 한 장을 줄여서 올린다. 결과: {path} 올림 / {bad} 열 수 없는 사진 / {error} 올리기 실패 */
+/* 사진 한 장을 큰 사진(_t.jpg)과 작은 사진(_s.jpg)으로 줄여서 올린다. 품목에는 큰 사진 경로만 저장한다.
+   결과: {path} 올림 / {bad} 열 수 없는 사진 / {error} 올리기 실패 */
 async function putPhoto(id,f){
-  let c;try{c=await shrinkPhoto(f)}catch(e){return{bad:true}}
-  if(PREVIEW)return{path:c.toDataURL('image/jpeg',.85)};
-  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));const path=`${id}/${uid()}.jpg`;
-  const{error}=await SB.storage.from('item-photos').upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000'});
-  return error?{error:error.message}:{path};
+  let big,small;try{big=await shrinkPhoto(f);if(!PREVIEW)small=await shrinkPhoto(big,240)}catch(e){return{bad:true}}
+  if(PREVIEW)return{path:big.toDataURL('image/jpeg',.85)};
+  const base=`${id}/${uid()}`;
+  const up=async(c,path,q)=>{
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q));
+    for(let n=0;;n++){
+      const{error}=await SB.storage.from('item-photos').upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000'});
+      if(!error||(n&&/exists/i.test(error.message)))return''; // 다시 시도했더니 이미 있으면 처음에 올라간 것
+      if(n)return error.message;
+      await new Promise(r=>setTimeout(r,1000)); // 잠깐 끊긴 것일 수 있어 한 번만 다시
+    }
+  };
+  const errs=await Promise.all([up(big,base+'_t.jpg',.85),up(small,base+'_s.jpg',.75)]),error=errs.find(Boolean);
+  return error?{error}:{path:base+'_t.jpg'};
+}
+/* 여러 장을 4장씩 동시에 올리고 고른 순서대로 결과를 돌려준다. 하나라도 올리기에 실패하면 새로 시작하지 않는다.
+   done(파일 → 결과)을 넘기면 이미 올린 사진은 건너뛴다. */
+async function putPhotos(id,files,onStep=()=>{},done=new Map()){
+  const out=files.map(f=>done.get(f));let next=0,stop=false;
+  const work=async()=>{while(next<files.length&&!stop){const i=next++;if(out[i])continue;
+    const p=await putPhoto(id,files[i]);out[i]=p;if(p.error)stop=true;else done.set(files[i],p);onStep(out.filter(x=>x&&!x.error).length)}};
+  await Promise.all([1,2,3,4].map(work));
+  return{paths:out.filter(p=>p?.path).map(p=>p.path),bad:files.filter((f,i)=>out[i]?.bad),error:out.find(p=>p?.error)?.error||''};
 }
 async function addPhotos(files){
   const list=ITEM_PHOTOS,id=ITEM_NEW_ID; // 올리는 사이 다른 품목 창을 열어도 섞이지 않게
-  PHOTO_BUSY=1;const picked=[...files].slice(0,PHOTO_MAX-list.length);renderPhotos();
-  for(const f of picked){
-    const p=await putPhoto(id,f);
-    if(p.bad){alert(`${f.name}: 이 사진 형식은 열 수 없어요. JPG나 PNG로 올려주세요.`);continue}
-    if(p.error){alert('사진을 올리지 못했어요: '+p.error);break}
-    list.push(p.path);
-  }
-  PHOTO_BUSY=0;renderPhotos();
+  const room=PHOTO_MAX-list.length,picked=[...files].slice(0,room),over=files.length-picked.length;
+  PHOTO_BUSY=1;renderPhotos();
+  const r=await putPhotos(id,picked,n=>{const el=$('#iProg');if(el)el.textContent=`올리는 중 ${n}/${picked.length}`});
+  list.push(...r.paths);PHOTO_BUSY=0;renderPhotos();
+  const msg=[r.bad.length?`열 수 없는 사진 ${r.bad.length}장은 뺐어요. JPG나 PNG로 올려주세요.\n${r.bad.slice(0,5).map(f=>f.name).join(', ')}`:'',r.error?'사진을 모두 올리지 못했어요: '+r.error:'',over?`사진은 ${PHOTO_MAX}장까지라 ${over}장은 뺐어요.`:''].filter(Boolean).join('\n\n');
+  if(msg)alert(msg);
 }
 function togglePub(id){const i=DB.items.find(x=>x.id===id);if(!i)return;
   if(i.pub==='Y')i.pub='N';else{i.pub='Y';i.pubAt=nowStamp()}
