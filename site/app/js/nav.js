@@ -17,7 +17,7 @@ function renderNav(){
 /* 고객용 사이트 바로가기: 로고 바로 아래. 미리보기에서는 PC에 나란히 둔 고객용 미리보기 폴더를 연다. */
 function renderShopLink(){
   const u=PREVIEW?'../고객용사이트_미리보기/index.html':SHOP_URL;
-  $('#shopLink').innerHTML=u?`<a class="shop-link" href="${esc(u)}" target="_blank" rel="noopener">고객용 사이트 <span aria-hidden="true">↗</span></a>`:'<span class="shop-link off">고객용 사이트 준비 중</span>';
+  $('#shopLink').innerHTML=u?`<a class="shop-link" href="${esc(u)}" target="_blank" rel="noopener" title="새 창에서 열기">고객용 사이트<span class="go" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.5 8.5l7-7M3 1.5h5.5V7"/></svg></span></a>`:'<span class="shop-link off">고객용 사이트 준비 중</span>';
 }
 function go(t){TAB=t;location.hash=t;renderNav();render()}
 function renderBackupNote(){
