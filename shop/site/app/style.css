@@ -181,3 +181,5 @@ header .wrap{grid-template-columns:minmax(0,1fr);gap:0;padding-block:10px 12px}h
 .nt .rt{margin:32px 0 40px;font-size:17px;line-height:1.8}.rt h3{margin:28px 0 10px;font:500 25px/1.4 var(--serif);letter-spacing:-.02em}.rt h4{margin:22px 0 6px;font-size:19px;font-weight:600;line-height:1.5}.rt>:first-child{margin-top:0}
 .rt :is(ul,ol){margin:8px 0;padding-left:1.5em}.rt ul{list-style:disc}.rt ol{list-style:decimal}.rt li{padding-left:.2em}.rt li::marker{color:var(--gold)}.rt hr{height:1px;margin:30px 0;border:0;background:var(--sand2)}
 .rt a{color:inherit;text-decoration-color:var(--gold);text-underline-offset:4px}.nt .rt img{display:inline-block;margin:10px 0;vertical-align:top}.rt img[data-w="40"]{width:40%}.rt img[data-w="70"]{width:70%}
+.rt font[size="2"]{font-size:14px}.rt font[size="4"]{font-size:20px}.rt font[size="5"]{font-size:24px;line-height:1.6}.rt font[size="6"]{font-size:30px;line-height:1.5}
+@media(max-width:640px){.rt font[size="5"]{font-size:22px}.rt font[size="6"]{font-size:26px}}

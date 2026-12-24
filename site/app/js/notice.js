@@ -27,12 +27,11 @@ function noticeDel(id){if(!confirm('이 공지를 삭제할까요? 되돌릴 수
    본문은 화면에서 바로 꾸미는 편집기다. 저장할 때 rich.js의 cleanRich로 정한 모양만 남긴다.
    본문 이미지는 넣는 즉시 보관함에 올리고, 올리는 동안에는 흐린 그림(data-u 번호)을 보인다. NT_UP: 번호 → 올린 경로 또는 '' */
 const NOTICE_MAX=30000;
-let NT_UP={},NT_N=0,NT_WAIT=0,NT_IMG=null,NT_RANGE=null,NT_WAS='';
+let NT_UP={},NT_N=0,NT_WAIT=0,NT_IMG=null,NT_RANGE=null,NT_WAS='',NT_STATE=null;
 const ntEd=()=>$('#ntEd');
 const NT_TOOLS=[
   [['h3','제목','제목'],['h4','소제목','소제목'],['p','본문','본문']],
   [['bold','<b>가</b>','굵게 (Ctrl+B)'],['italic','<i>가</i>','기울임 (Ctrl+I)'],['underline','<u>가</u>','밑줄 (Ctrl+U)'],['strikeThrough','<s>가</s>','취소선']],
-  [['c:#1f1d1a','<span class="dot" style="background:#1f1d1a"></span>','글자색 기본'],...Object.entries(RICH_COLORS).map(([c,n])=>['c:'+c,`<span class="dot" style="background:${c}"></span>`,'글자색 '+n])],
   [['justifyLeft','왼쪽','왼쪽 정렬'],['justifyCenter','가운데','가운데 정렬']],
   [['insertUnorderedList','• 목록','점 목록'],['insertOrderedList','1. 목록','번호 목록'],['insertHorizontalRule','구분선','구분선 넣기'],['link','링크','링크 넣기']],
   [['undo','되돌리기','되돌리기 (Ctrl+Z)'],['redo','다시','다시 하기 (Ctrl+Y)']]
@@ -45,7 +44,8 @@ function noticeModal(id){
   openModal(`<h2>${n?'공지 수정':'공지 추가'} <button onclick="closeModal()">닫기</button></h2>
   <div class="nte"><div class="ntw">
     <input id="ntTitle" class="ntti" maxlength="60" value="${esc(NT.title)}" oninput="NT.title=this.value" placeholder="제목" aria-label="제목">
-    <div class="ntb2"><div class="ntt2" role="toolbar" aria-label="글 꾸미기">${NT_TOOLS.map(g=>`<span>${g.map(([c,t,l])=>`<button type="button" data-c="${c}" title="${l}" aria-label="${l}">${t}</button>`).join('')}</span>`).join('')}<span><label class="btn">이미지<input type="file" id="ntPics" accept="image/*" multiple style="display:none"></label></span></div>
+    <div class="ntb2"><div class="ntt2" role="toolbar" aria-label="글 꾸미기"><span><select id="ntSize" aria-label="글자 크기" title="글자 크기">${Object.entries(RICH_SIZES).map(([v,t])=>`<option value="${v}" ${v==3?'selected':''}>${v==3?'글자 크기: 보통':t}</option>`).join('')}</select>
+      <button type="button" id="ntCol" aria-expanded="false" aria-controls="ntPal">글자색<i></i></button><div id="ntPal" role="group" aria-label="글자색" hidden>${Object.entries(RICH_COLORS).map(([c,n])=>`<button type="button" data-c="c:${c}" title="${n}" aria-label="글자색 ${n}"><span class="dot" style="background:${c}"></span></button>`).join('')}<label>다른 색 직접 고르기<input type="color" id="ntAny" value="#7d6238"></label></div></span>${NT_TOOLS.map(g=>`<span>${g.map(([c,t,l])=>`<button type="button" data-c="${c}" title="${l}" aria-label="${l}">${t}</button>`).join('')}</span>`).join('')}<span><label class="btn">이미지<input type="file" id="ntPics" accept="image/*" multiple style="display:none"></label></span></div>
      <div class="ntt2 im" id="ntIm" role="toolbar" aria-label="고른 이미지" hidden><b>고른 이미지</b><span><button type="button" data-w="40">작게</button><button type="button" data-w="70">중간</button><button type="button" data-w="">크게</button></span><button type="button" data-w="x" class="danger">빼기</button></div></div>
     <div id="ntEd" class="rt" contenteditable="true" role="textbox" aria-multiline="true" aria-label="내용" data-ph="내용을 쓰세요. 이미지는 복사해서 Ctrl+V로 붙여넣거나 끌어다 놓으면 돼요.">${body||'<p><br></p>'}</div>
     <div class="hint" id="ntMsg" role="status"></div></div>
@@ -68,33 +68,43 @@ function noticeLeave(){
   NT=NT_IMG=NT_RANGE=null;return true;
 }
 window.addEventListener('beforeunload',e=>{if(NT&&ntEd()&&noticeSnap()!==NT_WAS){e.preventDefault();e.returnValue=''}});
+document.addEventListener('selectionchange',()=>{const s=getSelection();if(NT&&ntEd()&&s.rangeCount&&ntEd().contains(s.anchorNode))NT_STATE?.()});
 function noticeEditor(){
   const ed=ntEd(),msg=t=>$('#ntMsg').textContent=t;
   document.execCommand('defaultParagraphSeparator',false,'p');
+  const at0=()=>{const n=getSelection().anchorNode;return n&&ed.contains(n)?n.nodeType===1?n:n.parentElement:null};
+  const palette=v=>{$('#ntPal').hidden=!v;$('#ntCol').setAttribute('aria-expanded',!!v)};
+  const color=c=>{noticeFocus();document.execCommand('styleWithCSS',false,true);document.execCommand('foreColor',false,c);document.execCommand('styleWithCSS',false,false);palette(false);$('#ntCol i').style.background=c};
   const state=()=>{
     const s=getSelection();if(s.rangeCount&&ed.contains(s.anchorNode))NT_RANGE=s.getRangeAt(0).cloneRange();
+    if(document.activeElement!==$('#ntSize')){const e=s.anchorNode&&ed.contains(s.anchorNode)?(s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement).closest('font[size]'):null;$('#ntSize').value=RICH_SIZES[e?.size]?e.size:'3'}
+    if(at0())$('#ntCol i').style.background=richColor(getComputedStyle(at0()).color)||RICH_INK;
     ed.classList.toggle('empty',!ed.textContent.trim()&&!ed.querySelector('img,hr,li,h3,h4')&&ed.children.length<2);
     const at=s.anchorNode&&ed.contains(s.anchorNode)?(s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement):null,block=at?.closest('h3,h4')?.tagName.toLowerCase()||'p';
     document.querySelectorAll('.ntt2 [data-c]').forEach(b=>{const c=b.dataset.c;if(/^(undo|redo|link|insertHorizontalRule|c:.*)$/.test(c))return;b.setAttribute('aria-pressed',!!at&&(/^(h3|h4|p)$/.test(c)?block===c:document.queryCommandState(c)))});
   };
   const pick=i=>{NT_IMG?.classList.remove('pick');NT_IMG=i;i?.classList.add('pick');$('#ntIm').hidden=!i;if(i)$('#ntIm').querySelectorAll('[data-w]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===(i.dataset.w||'')))};
-  ed.onkeyup=ed.onmouseup=ed.onfocus=state;
+  NT_STATE=state;
   ed.oninput=e=>{if(!e.isComposing&&!ed.firstChild)ed.innerHTML='<p><br></p>';if(NT_IMG&&!ed.contains(NT_IMG))pick(null);state()};
   ed.onclick=e=>{pick(e.target.tagName==='IMG'?e.target:null);if(e.target.closest('a'))e.preventDefault()};
   ed.onkeydown=e=>{if(NT_IMG&&/^(Delete|Backspace)$/.test(e.key)){e.preventDefault();NT_IMG.remove();pick(null);ed.oninput(e)}else if(NT_IMG)pick(null)};
   $('#ntIm').onclick=e=>{const w=e.target.dataset?.w;if(w==null||!NT_IMG)return;if(w==='x'){NT_IMG.remove();pick(null);return state()}if(w)NT_IMG.dataset.w=w;else delete NT_IMG.dataset.w;pick(NT_IMG)};
   const bar=ed.parentElement.querySelector('.ntb2');
   bar.onmousedown=e=>{if(e.target.closest('button'))e.preventDefault()}; // 단추를 눌러도 골라 둔 글이 풀리지 않게
-  bar.onclick=e=>{const c=e.target.closest('[data-c]')?.dataset.c;if(!c)return;
+  bar.onclick=e=>{if(e.target.closest('#ntCol'))return palette($('#ntPal').hidden);const c=e.target.closest('[data-c]')?.dataset.c;if(!c)return;
     noticeFocus();
     if(/^(h3|h4|p)$/.test(c))document.execCommand('formatBlock',false,c);
-    else if(c.startsWith('c:')){document.execCommand('styleWithCSS',false,true);document.execCommand('foreColor',false,c.slice(2));document.execCommand('styleWithCSS',false,false)}
+    else if(c.startsWith('c:'))return color(c.slice(2));
     else if(c==='link'){
       const text=getSelection().toString();let u=(prompt('연결할 주소를 넣어주세요','https://')||'').trim();if(!u||u==='https://')return;
       if(!/^[a-z]+:/i.test(u))u='https://'+u;if(!richLink(u))return alert('열 수 없는 주소예요. https://로 시작하는 주소를 넣어주세요');
       noticeFocus();if(text)document.execCommand('createLink',false,u);else document.execCommand('insertHTML',false,`<a href="${esc(u)}">${esc(u)}</a>&nbsp;`);
     }else document.execCommand(c);
     state()};
+  $('#ntAny').onchange=e=>color(e.target.value);
+  $('#modal').onmousedown=e=>{if(!e.target.closest('#ntPal,#ntCol'))$('#ntPal')&&palette(false)}; // 판 밖을 누르면 닫는다
+  // 고른 글이 있으면 그 글의 크기를, 없으면 이제부터 쓰는 글의 크기를 바꾼다
+  $('#ntSize').onchange=e=>{const v=e.target.value;noticeFocus();document.execCommand('styleWithCSS',false,false);document.execCommand('fontSize',false,v)};
   $('#ntPics').onchange=e=>{const f=[...e.target.files];e.target.value='';noticeFocus();noticePics(f)};
   ed.onpaste=e=>{
     e.preventDefault();const d=e.clipboardData,html=d.getData('text/html'),pics=[...d.files].filter(f=>/^image\//.test(f.type));
@@ -103,6 +113,8 @@ function noticeEditor(){
     if(doc){
       const own=new Set([...ed.querySelectorAll('img[data-p]')].map(i=>i.dataset.p));let lost=0;
       doc.querySelectorAll('img').forEach(i=>{const p=i.getAttribute('data-p');if(!(p&&(own.has(p)||RICH_IMG.test(p)))){lost++;i.remove()}});
+      // 다른 곳에서 딸려 온 색은 빼고, 편집기의 색만 남긴다
+      doc.querySelectorAll('[style],font[color]').forEach(x=>{if(!RICH_COLORS[richColor(x.style.color)])x.style.color='';x.removeAttribute('color')});
       const v=cleanRich(doc.body.innerHTML,photoUrl);
       if(v){const one=/^<p>(?:(?!<p>|<h|<ul|<ol|<img).)*<\/p>$/.test(v);document.execCommand('insertHTML',false,one?v.slice(3,-4):v)}
       msg(lost?'글과 함께 복사한 이미지는 가져올 수 없어요. 이미지만 따로 복사해서 붙여넣어 주세요.':'');
