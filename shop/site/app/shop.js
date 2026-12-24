@@ -62,11 +62,11 @@ async function loadCatalog(){
 $('#sort').innerHTML='<option value="new">최근 등록순</option><option value="name">이름순</option>';
 $('#brand').innerHTML='<option value="">모든 브랜드</option>';
 function find(){
-  document.body.classList.toggle('searching',!!F.q.trim());
+  if(!F.q.trim())document.body.classList.remove('searching','below');
   if(!CAT){$('#count').textContent='';$('#list').innerHTML=`<div class="none"><p>${LOADERR?'제품을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'제품을 불러오는 중이에요.'}</p>${LOADERR?'<button class="btn line" id="reload">다시 불러오기</button>':''}</div>`;return}
   const cats=['전체',...new Set(CAT.items.map(p=>p.category).filter(Boolean))];
   $('#cats').innerHTML=cats.map(c=>`<button data-cat="${esc(c)}" aria-pressed="${c===F.cat}">${esc(c)}</button>`).join('');
-  $('#brand').value=F.brand;$('#sort').value=F.sort;if($('#q').value!==F.q)$('#q').value=F.q;
+  $('#brand').value=F.brand;$('#sort').value=F.sort;for(const i of['#q','#q2'])if($(i).value!==F.q)$(i).value=F.q;
   const w=F.q.toLowerCase().split(/\s+/).filter(Boolean);
   const l=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${brandText(p.brand,BI)} ${p.name} ${p.category} ${p.desc}`.toLowerCase().includes(x)));
   if(F.sort==='name')l.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
@@ -239,9 +239,17 @@ $('#ph').addEventListener('input',e=>{const n=e.target.value.replace(/\D/g,'').s
 
 /* ---------- 공통 ---------- */
 // 찾는 동안에는 배너를 접어 결과가 바로 보이게 한다. 주문 조회 화면에서 찾으면 물품 찾기로 옮긴다
-$('#q').addEventListener('input',e=>{F.q=e.target.value;if(F.q&&location.hash==='#order')location.hash='#find';find()});
-$('#brand').addEventListener('change',e=>{F.brand=e.target.value;find()});
-$('#sort').addEventListener('change',e=>{F.sort=e.target.value;find()});
+$('#q').addEventListener('input',e=>{F.q=e.target.value;if(F.q&&location.hash==='#order')location.hash='#find';document.body.classList.add('searching');find()});
+// 목록 위 검색 칸은 사진을 내려 보는 동안 화면 위에 따라다닌다. 배너는 접지 않고, 찾은 제품의 처음으로 올려 준다
+$('#q2').addEventListener('input',e=>{F.q=e.target.value;document.body.classList.add('below');find();toList()});
+$('#q2').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()}); // 휴대폰 자판을 내려 결과가 보이게
+/* 목록을 내려 보던 중이면 따라다니는 줄 바로 아래에 목록의 처음이 오게 한다 */
+function toList(){
+  const bar=$('.tools').offsetHeight||$('.find2').offsetHeight,y=$('#count').getBoundingClientRect().top-bar-8;
+  if(y<0)scrollBy(0,y);
+}
+$('#brand').addEventListener('change',e=>{F.brand=e.target.value;find();toList()});
+$('#sort').addEventListener('change',e=>{F.sort=e.target.value;find();toList()});
 document.addEventListener('click',e=>{
   if(e.target===$('#dlg'))return $('#dlg').close();
   if(e.target===$('#privacy'))return $('#privacy').close();
@@ -249,7 +257,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#zv')){if(Z.moved)Z.moved=false;else if(e.target.id==='zi')zoomToggle(e.clientX,e.clientY);else $('#zoom').close();return}
   if(e.target.matches('#big img'))return zoomOpen();
   const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
-  if(d.cat!=null){F.cat=d.cat;find();[...document.querySelectorAll('[data-cat]')].find(x=>x.dataset.cat===d.cat)?.focus()}
+  if(d.cat!=null){F.cat=d.cat;find();toList();[...document.querySelectorAll('[data-cat]')].find(x=>x.dataset.cat===d.cat)?.focus({preventScroll:true})}
   else if(d.item!=null)detail(d.item);
   else if(d.like!=null)like(d.like);
   else if(d.ph!=null)pick(+d.ph);
