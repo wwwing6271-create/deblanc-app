@@ -1,8 +1,10 @@
 /* ================= 수주 ================= */
 function nextOrderNo(date){const p='D'+(date||todayStr()).slice(2).replace(/-/g,'');const n=[...DB.orders,...DB.trash.orders].filter(o=>(o.no||'').startsWith(p)).length+1;return p+'-'+String(n).padStart(2,'0')}
 let EDIT=null;
+/* 새 수주의 배송 구분은 해외배송이 기본. 공통코드에서 이름을 바꿔도 '해외'가 들어간 것을 찾고, 없으면 첫 번째 값 */
+const defaultShip=()=>SHIPS.find(s=>s.includes('해외'))||SHIPS[0]||'';
 function orderModal(id,presetCustomer,lines){
-  const o=id?JSON.parse(JSON.stringify(DB.orders.find(x=>x.id===id))):{id:null,date:todayStr(),customerId:presetCustomer||'',channel:CHANNELS[0]||'',lines:lines||[{name:'',brand:'',qty:1,cost:'',price:'',supplier:''}],status:STATUSES[0]||'',pay:PAY[0]||'',ship:SHIPS[0]||'',promisedDate:'',expectedDate:'',courier:'',invoice:'',memo:'',history:[]};
+  const o=id?JSON.parse(JSON.stringify(DB.orders.find(x=>x.id===id))):{id:null,date:todayStr(),customerId:presetCustomer||'',channel:CHANNELS[0]||'',lines:lines||[{name:'',brand:'',qty:1,cost:'',price:'',supplier:''}],status:STATUSES[0]||'',pay:PAY[0]||'',ship:defaultShip(),promisedDate:'',expectedDate:'',courier:'',invoice:'',memo:'',history:[]};
   EDIT=o;
   const c=cust(o.customerId);
   openModal(`<h2>${id?'수주 상세 · '+esc(o.no):'수주 입력'} <button onclick="closeModal()">닫기</button></h2>
