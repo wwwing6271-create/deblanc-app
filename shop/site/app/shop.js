@@ -73,7 +73,7 @@ function pager(at,n){
   if(n<2)return'';
   const from=Math.floor((at-1)/10)*10+1,size=Math.min(10,n-from+1);
   const go=(p,t,label)=>`<button data-page="${p}" aria-label="${label}" ${p<1||p>n?'disabled':''}>${t}</button>`;
-  return`<nav class="pages" aria-label="제품 목록 쪽">${go(at-1,ico('M15 4l-8 8 8 8'),'이전 쪽')}<div>${Array.from({length:size},(_,i)=>from+i).map(p=>`<button data-page="${p}" aria-label="${p}쪽" ${p===at?'aria-current="page"':''}>${p}</button>`).join('')}</div>${go(at+1,ico('M9 4l8 8-8 8'),'다음 쪽')}</nav>`;
+  return`<nav class="pages" aria-label="제품 목록 쪽">${go(at-1,ico('M15 4l-8 8 8 8'),'이전 쪽')}<div style="--k:${size}">${Array.from({length:size},(_,i)=>from+i).map(p=>`<button data-page="${p}" aria-label="${p}쪽" ${p===at?'aria-current="page"':''}>${p}</button>`).join('')}</div>${go(at+1,ico('M9 4l8 8-8 8'),'다음 쪽')}</nav>`;
 }
 function find(){
   if(!F.q.trim())document.body.classList.remove('below');
