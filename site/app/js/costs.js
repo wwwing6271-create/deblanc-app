@@ -47,8 +47,8 @@ function renderCosts(){
     <div class="kpi"><div class="l">최근 12개월 합계</div><div class="v">${wonShort(y12)}</div><div class="s muted">월평균 ${wonShort(y12/12)}</div></div>
   </div>`;
   $('#main').innerHTML=`<div class="toolbar"><h2>고정비</h2><span class="muted small">매달 나가는 비용을 기록하면 대시보드 '손익'에서 실제 이익을 볼 수 있어요</span></div>${kpi}${searchPanel('costs',SK_FIELDS(),SK)}<div class="card grid-card">${
-    grid('costs',cols,rows,{sort:'amount',dir:-1,open:id=>inTrash('costs',id)?trashModal('costs',id):costModal(id),
-      actions:`<button class="sm primary" onclick="costModal()">+ 고정비 등록</button><button class="sm" onclick="const id=selected('costs','고정비');if(id)costModal(id)">상세</button><button class="sm danger" onclick="const id=selected('costs','고정비');if(id)delCost(id)">삭제</button>`,
+    grid('costs',cols,rows,{sort:'amount',dir:-1,multi:1,open:id=>inTrash('costs',id)?trashModal('costs',id):costModal(id),
+      actions:`<button class="sm primary" onclick="costModal()">+ 고정비 등록</button><button class="sm" onclick="const id=selected('costs','고정비');if(id)costModal(id)">상세</button><button class="sm danger" onclick="delSelected('costs')">삭제</button>`,
       empty:DB.costs.length?'조건에 맞는 고정비가 없습니다.':'아직 고정비가 없습니다. [+ 고정비 등록]으로 광고비·임대료 같은 비용을 넣어보세요.'})}</div>`;
   bindGrid('costs');
 }
