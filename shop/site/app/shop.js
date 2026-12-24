@@ -13,6 +13,9 @@ const small=p=>photo(p.replace(/_t\.jpg$/,'_s.jpg')); // 작은 사진이 함께
 const kind=c=>/지갑/.test(c)?'wallet':/신발|슈즈/.test(c)?'shoe':/액세서리|스카프|의류/.test(c)?'scarf':/백팩/.test(c)?'pack':'flap';
 const pic=(p,cat,alt='')=>p?`<img src="${esc(photo(p))}" alt="${esc(alt)}" loading="lazy">`:art(kind(cat||''),'#bfae95');
 
+const ico=(d,x='')=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${x}<path d="${d}"/></svg>`;
+const LENS=ico('M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6','<circle cx="10.5" cy="10.5" r="7"/>');
+
 /* ---------- 물품 찾기 ---------- */
 let CAT=null,LOADERR=false;
 const BI=brandIndex(DEFAULT_BRANDS); // '디올'로 찾아도 DIOR 제품이 나오게
@@ -44,14 +47,58 @@ function find(){
 function detail(id){
   const p=CAT.items.find(x=>x.id===id);if(!p)return;
   const ask=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 가격 문의드려요.`;
-  $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${p.photos.length>1?`<div class="thumbs">${p.photos.map((x,i)=>`<button data-ph="${i}" aria-pressed="${!i}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>
+  $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${p.photos.length>1?`<div class="thumbs">${p.photos.map((x,i)=>`<button data-ph="${i}" aria-pressed="${!i}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>
   <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><p class="big">가격 문의</p>${p.desc?`<p>${esc(p.desc)}</p>`:''}
   ${p.category||p.lead?`<dl>${p.category?`<dt>분류</dt><dd>${esc(p.category)}</dd>`:''}${p.lead?`<dt>예상 납기</dt><dd>주문 후 ${esc(p.lead)}</dd>`:''}</dl>`:''}
   <p class="fine">${CAT.chat?'누르면 문의 문구가 복사되고 카카오톡 오픈채팅방이 열려요. 채팅방에 붙여넣어 보내주세요.':'아래 문구를 복사해 주문하시던 채널로 보내주세요.'}</p>
   ${CAT.chat?`<a class="btn" id="chat" href="${esc(CAT.chat)}" target="_blank" rel="noopener" data-t="${esc(ask)}">가격 문의하기</a>`:`<button class="btn" id="copy" data-t="${esc(ask)}">문의 문구 복사하기</button>`}
   <button class="btn line" id="close">닫기</button></div></div>`;
-  $('#dlg')._p=p;$('#dlg').showModal();
+  $('#dlg')._p=p;$('#dlg')._i=0;$('#dlg').showModal();
 }
+function pick(i){ // 상세 화면의 큰 사진을 i번째로 바꾼다
+  const p=$('#dlg')._p;$('#dlg')._i=i;$('#big').innerHTML=pic(p.photos[i],p.category,p.name);
+  document.querySelectorAll('[data-ph]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.ph===i));
+}
+
+/* ---------- 사진 크게 보기 ---------- */
+const Z={p:null,i:0,on:false,moved:false}; // on: 한 번 더 확대한 상태
+function zoomOpen(){
+  const p=$('#dlg')._p,many=p.photos.length>1;Object.assign(Z,{p,moved:false});
+  $('#zoom').innerHTML=`<div class="zt"><p><b>${esc(p.name)}</b>${many?'<span id="zn" role="status"></span>':''}</p><button class="txtbtn" id="zk"></button><button class="zb" id="zx" aria-label="닫기">${ico('M5 5l14 14M19 5L5 19')}</button></div>
+  <div class="zw"><div class="zv" id="zv"><img id="zi" alt="${esc(p.name)}" draggable="false"><p class="fine" id="ze" role="alert" hidden>사진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p></div>${many?`<button class="zb prev" data-zs="-1" aria-label="이전 사진">${ico('M15 4l-8 8 8 8')}</button><button class="zb next" data-zs="1" aria-label="다음 사진">${ico('M9 4l8 8-8 8')}</button>`:''}</div>`;
+  const im=$('#zi'),v=$('#zv');
+  im.onload=()=>{im.style.visibility='';$('#zk').disabled=false;zoomFit()};
+  im.onerror=()=>{im.hidden=true;$('#ze').hidden=false};
+  // 마우스로 끌어서 옮긴다. 손가락은 브라우저의 스크롤을 그대로 쓴다
+  let d=null,t=null;
+  v.onpointerdown=e=>{Z.moved=false;d=Z.on&&e.pointerType==='mouse'&&e.button===0?{x:e.clientX,y:e.clientY,l:v.scrollLeft,t:v.scrollTop}:null};
+  v.onpointermove=e=>{if(!d)return;const x=e.clientX-d.x,y=e.clientY-d.y;if(!Z.moved&&Math.hypot(x,y)<5)return;if(!Z.moved){Z.moved=true;v.setPointerCapture(e.pointerId)}v.scrollLeft=d.l-x;v.scrollTop=d.t-y};
+  v.onpointerup=v.onpointercancel=()=>d=null;
+  // 확대하지 않았을 때 옆으로 밀면 다음 사진
+  v.addEventListener('touchstart',e=>{t=!Z.on&&e.touches.length===1&&!((window.visualViewport?.scale||1)>1.01)?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null},{passive:true});
+  v.addEventListener('touchend',e=>{if(!t)return;const x=e.changedTouches[0].clientX-t.x,y=e.changedTouches[0].clientY-t.y;t=null;if(Math.abs(x)>50&&Math.abs(x)>Math.abs(y)*1.5)zoomGo(x<0?1:-1)},{passive:true});
+  $('#zoom').showModal();zoomShow($('#dlg')._i);
+}
+function zoomShow(i){
+  const im=$('#zi');Z.i=i;Z.on=false;
+  im.hidden=false;im.style.visibility='hidden';$('#ze').hidden=true;$('#zk').disabled=true;$('#zk').textContent='더 크게';im.src=photo(Z.p.photos[i]);
+  if($('#zn'))$('#zn').textContent=`${i+1} / ${Z.p.photos.length}`;
+}
+function zoomGo(n){const c=Z.p.photos.length;if(c>1){zoomShow((Z.i+n+c)%c);pick(Z.i)}}
+/* 화면에 맞춘 크기, 또는 그 2배 이상(원본이 더 크면 원본 크기, 최대 4배). x, y는 누른 자리 */
+function zoomFit(x,y){
+  const im=$('#zi'),v=$('#zv');if(!im?.naturalWidth||!$('#zoom').open)return;
+  const r=im.getBoundingClientRect(),b=v.getBoundingClientRect(),W=im.naturalWidth,H=im.naturalHeight;
+  const px=x==null?.5:(x-r.left)/r.width,py=y==null?.5:(y-r.top)/r.height;
+  v.classList.toggle('on',Z.on);
+  const fit=Math.min(b.width/W,b.height/H),k=Z.on?fit*Math.min(4,Math.max(2,1/fit)):fit;
+  im.style.width=Math.floor(W*k)+'px';im.style.height=Math.floor(H*k)+'px';
+  $('#zk').textContent=Z.on?'원래 크기로':'더 크게';
+  v.scrollLeft=px*W*k-(x==null?b.width/2:x-b.left);v.scrollTop=py*H*k-(y==null?b.height/2:y-b.top);
+}
+const zoomToggle=(x,y)=>{Z.on=!Z.on;zoomFit(x,y)};
+addEventListener('resize',()=>zoomFit());
+$('#zoom').addEventListener('keydown',e=>{const n={ArrowLeft:-1,ArrowRight:1}[e.key];if(n&&!Z.on){e.preventDefault();zoomGo(n)}});
 
 /* ---------- 내 주문 조회 ---------- */
 let RES=null,SEL=0,BUSY=false,LIVE='',LIVE_T=0;
@@ -147,10 +194,17 @@ $('#brand').addEventListener('change',e=>{F.brand=e.target.value;find()});
 $('#sort').addEventListener('change',e=>{F.sort=e.target.value;find()});
 document.addEventListener('click',e=>{
   if(e.target===$('#dlg'))return $('#dlg').close();
+  if(e.target===$('#zoom'))return $('#zoom').close();
+  if(e.target.closest('#zv')){if(Z.moved)Z.moved=false;else if(e.target.id==='zi')zoomToggle(e.clientX,e.clientY);else $('#zoom').close();return}
+  if(e.target.matches('#big img'))return zoomOpen();
   const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
   if(d.cat!=null){F.cat=d.cat;find();[...document.querySelectorAll('[data-cat]')].find(x=>x.dataset.cat===d.cat)?.focus()}
   else if(d.item!=null)detail(d.item);
-  else if(d.ph!=null){const p=$('#dlg')._p;$('#big').innerHTML=pic(p.photos[+d.ph],p.category,p.name);document.querySelectorAll('[data-ph]').forEach(x=>x.setAttribute('aria-pressed',x===b))}
+  else if(d.ph!=null)pick(+d.ph);
+  else if(b.id==='mag')zoomOpen();
+  else if(d.zs!=null)zoomGo(+d.zs);
+  else if(b.id==='zk')zoomToggle();
+  else if(b.id==='zx')$('#zoom').close();
   else if(d.o!=null){SEL=+d.o;order();document.querySelector(`[data-o="${SEL}"]`).focus({preventScroll:true})}
   else if(b.id==='reset'){Object.assign(F,{q:'',cat:'전체',brand:''});find()}
   else if(b.id==='reload')loadCatalog();
