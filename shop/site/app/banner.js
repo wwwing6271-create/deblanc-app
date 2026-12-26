@@ -4,6 +4,8 @@ const BASE_BANNERS=[
   {img:'app/img/b2.jpg',imgM:'app/img/b2m.jpg',title:'목록에 없는 제품도\n편하게 문의해 주세요',sub:'브랜드와 제품 이름을 알려주시면 확인해 드려요.',link:'',btn:'',tone:'light'},
   {img:'app/img/b3.jpg',imgM:'app/img/b3m.jpg',title:'주문하신 물건,\n지금 어디쯤일까요',sub:'배송과 통관 상태를 한 번에 보여드려요.',link:'order',btn:'내 주문 조회',tone:'dark'}
 ];
+/* pos는 '글 위치'와 '휴대폰에서 보일 부분(왼쪽 0 ~ 오른쪽 100)'을 띄어 쓴 값이다. 예: 'left 70'. 관리 사이트 banner.js의 bannerPos와 같은 규칙 */
+const bannerPos=b=>{const[p,x]=String(b.pos||'').split(' '),mid=p==='center';return{mid,x:/^\d{1,3}$/.test(x)&&+x<=100?+x:mid?50:70}};
 const BANNER_SEC=4; // 한 장을 보여주는 시간(초)
 async function banner({el,load,photo,esc,ico,go}){
   let list=[];
@@ -11,7 +13,7 @@ async function banner({el,load,photo,esc,ico,go}){
   try{list=await Promise.race([load(),new Promise((_,no)=>setTimeout(no,3000))])}catch(e){}
   list=Array.isArray(list)&&list.length?list.map(b=>({...b,img:photo(b.photo),imgM:b.photoM?photo(b.photoM):''})):BASE_BANNERS;
   const n=list.length,text=b=>b.title||b.sub||b.btn;
-  const slide=(b,i)=>`<div class="sl ${b.tone==='light'?'light':'dark'} ${b.pos==='center'?'mid':''} ${b.imgM?'':'nomo'} ${text(b)?'':'plain'}" role="group" aria-label="${n}장 중 ${i+1}번째">
+  const slide=(b,i)=>`<div class="sl ${b.tone==='light'?'light':'dark'} ${bannerPos(b).mid?'mid':''} ${b.imgM?'':'nomo'} ${text(b)?'':'plain'}" style="--x:${bannerPos(b).x}%" role="group" aria-label="${n}장 중 ${i+1}번째">
     <picture>${b.imgM?`<source media="(max-width:640px)" srcset="${esc(b.imgM)}">`:''}<img src="${esc(b.img)}" alt="${text(b)?'':esc(b.alt||'')}" ${i?'loading="lazy"':'fetchpriority="high"'}></picture>
     ${text(b)?`<div class="cap"><div>${b.title?`<h2>${esc(b.title).replace(/\n/g,' <br>')}</h2>`:''}${b.sub?`<p>${esc(b.sub)}</p>`:''}${b.link&&b.btn?(b.link==='order'?`<a class="go" href="#order">${esc(b.btn)}</a>`:`<button class="go" data-go="${esc(b.link)}">${esc(b.btn)}</button>`):''}</div></div>`:''}</div>`;
   el.innerHTML=`<div class="sls">${list.map(slide).join('')}</div>${n>1?`<button class="ar prev" data-bs="-1" aria-label="이전 배너">${ico('M15 4l-8 8 8 8')}</button><button class="ar next" data-bs="1" aria-label="다음 배너">${ico('M9 4l8 8-8 8')}</button>
