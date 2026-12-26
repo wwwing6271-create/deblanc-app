@@ -29,7 +29,7 @@ function renderSettings(){
    <button onclick="DB.settings.templates.push({name:'새 문구',text:'안녕하세요 {고객명}님, '});save();renderSettings()">+ 문구 추가</button>
    <button onclick="if(confirm('기본 문구로 되돌릴까요?')){DB.settings.templates=JSON.parse(JSON.stringify(DEFAULT_TEMPLATES));save();renderSettings()}">기본 문구로 되돌리기</button></div>
   <div class="card"><h3>처음 써보기</h3>
-   <div class="row"><button onclick="loadSample()">예시 데이터 넣어보기</button>${sampleCount().total?`<button onclick="clearSample()">예시 데이터만 지우기 (${sampleCount().total}건)</button>`:''}<button class="danger" onclick="resetAll()">모든 데이터 지우기</button></div>
+   <div class="row"><button onclick="loadSample()">예시 데이터 넣어보기</button>${sampleCount().total?`<button onclick="clearSample()">예시 데이터만 지우기 (${sampleCount().total}건)</button>`:''}</div>
    <div class="hint">예시 데이터는 2년치 고객·품목·수주(약 230건)예요. 직접 입력한 자료와 섞여 있어도 '예시 데이터만 지우기'를 누르면 예시만 깨끗이 지워져요.</div></div>`;
 }
 function saveShop(){const v=$('#shChat').value.trim();if(v&&!/^https:\/\/open\.kakao\.com\/\S+$/.test(v)){alert('오픈채팅방 주소는 https://open.kakao.com/ 으로 시작해야 해요');return}
@@ -42,4 +42,3 @@ function exportCSV(){
   DB.orders.forEach(o=>o.lines.forEach(l=>rows.push([o.no,o.date,custName(o.customerId),cust(o.customerId)?.phone||'',o.channel,l.brand,l.name,l.qty,l.cost,l.price,lineCost(l),lineSales(l),lineSales(l)-lineCost(l),l.supplier||'',o.status,o.pay,o.promisedDate,o.expectedDate,o.courier,o.invoice,(o.history||[]).length,o.memo])));
   download(`deblanc_수주_${todayStr()}.csv`,'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv');
 }
-function resetAll(){if(!confirm('모든 고객·품목·수주에 삭제 표시를 할까요?\n완전히 지워지지는 않고, 각 조회 화면에서 "삭제 여부 Y"로 보고 복원할 수 있어요.'))return;if(!confirm('정말 지울까요?'))return;['orders','customers','items'].forEach(k=>[...DB[k]].forEach(x=>softDelete(k,x.id)));save();toast('모두 삭제 표시했어요 (삭제 여부 Y로 조회·복원 가능)');render()}
