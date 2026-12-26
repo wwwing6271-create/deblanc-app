@@ -66,7 +66,7 @@ async function loadCatalog(){
 }
 $('#sort').innerHTML='<option value="new">최근 등록순</option><option value="name">이름순</option>';
 $('#brand').innerHTML='<option value="">모든 브랜드</option>';
-const card=p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${pic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}</div>`;
+const card=p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${pic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}<button class="add" data-add="${esc(p.id)}"></button></div>`;
 const showBest=bestRoll({el:$('#best'),esc,ico,card});
 /* 쪽 번호: 10개씩 한 줄로 보인다. 10쪽에서 다음을 누르면 11~20이 나온다 */
 function pager(at,n){
@@ -95,7 +95,7 @@ function find(){
   $('#list').innerHTML=l.length?`<div class="grid">${l.slice((F.page-1)*size,F.page*size).map(card).join('')}</div>${pager(F.page,n)}`
     :CAT.items.length?`<div class="none"><p>조건에 맞는 제품이 없어요. 찾으시는 제품을 알려주시면 확인해 드릴게요.</p><button class="btn line" id="reset">검색 조건 지우기</button></div>`
     :'<div class="none"><p>제품을 준비하고 있어요. 곧 이곳에서 보실 수 있어요.</p></div>';
-  hearts();
+  hearts();bagMarks();
 }
 /* 배너의 버튼: 제품 목록, 분류, 브랜드로 옮겨 간다. 내 주문 조회는 링크가 그대로 처리한다 */
 function bannerGo(link){
@@ -116,13 +116,14 @@ function detail(id){
   ${p.category?`<dl><dt>분류</dt><dd>${esc(p.category)}</dd></dl>`:''}
   <div class="askbox"><p class="fine">${CAT.chat?'버튼을 누르면 아래 글이 복사돼요. 카카오톡 채팅방에 붙여넣어 보내주세요.':'아래 글을 복사해 주문하시던 채널로 보내주세요.'}</p><p class="asktx" id="askTx">${esc(text)}</p></div>
   <button class="btn" id="copy">${CAT.chat?'이 상품 문의하기':'문의 글 복사하기'}</button>
+  <button class="btn line" data-add="${esc(p.id)}"></button>
   <button class="btn line" id="close">닫기</button></div></div>`;
-  $('#dlg')._p=p;$('#dlg')._i=0;hearts();$('#dlg').showModal();
+  $('#dlg')._p=p;$('#dlg')._i=0;hearts();bagMarks();$('#dlg').showModal();
 }
 /* 문의 글을 복사한다. 인스타그램 같은 앱 안의 브라우저는 새 복사 기능이 막혀 있을 수 있어 예전 방식을 먼저 쓴다 */
 async function copyText(t){
   const was=document.activeElement,a=document.createElement('textarea');
-  a.value=t;a.readOnly=true;a.className='off';($('#dlg').open?$('#dlg'):document.body).append(a);a.select();a.setSelectionRange(0,t.length);
+  a.value=t;a.readOnly=true;a.className='off';($('#dlg').open?$('#dlg'):$('#bag').open?$('#bag'):document.body).append(a);a.select();a.setSelectionRange(0,t.length);
   let ok=false;try{ok=document.execCommand('copy')}catch(e){}
   a.remove();was?.focus({preventScroll:true});
   if(!ok)try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
@@ -141,12 +142,53 @@ async function ask(t){
   <button class="btn line" id="psClose">닫기</button>`;
   $('#paste').showModal();
 }
-/* 문의 글의 링크로 들어오면(#item/품목 번호) 그 상품 창을 연다 */
+/* ---------- 여러 상품 한 번에 문의하기 ----------
+   담은 상품은 이 브라우저에만 둔다. 링크 하나(/p/번호,번호)에 모두 담아 보내면, 그 링크에서 담은 상품을 한꺼번에 볼 수 있다. */
+const BAG_MAX=20;
+let BAG=[],SENT=null; // SENT: 문의 글의 링크로 들어와 보는 상품들. 내가 담은 것과 섞지 않는다
+try{BAG=JSON.parse(localStorage.getItem('dbl_ask'))||[]}catch(e){}
+if(!Array.isArray(BAG))BAG=[];
+const found=ids=>ids.map(id=>CAT?.items.find(p=>p.id===id)).filter(Boolean); // 그 사이 공개를 끝낸 상품은 빠진다
+function bagSet(l){BAG=l;try{localStorage.setItem('dbl_ask',JSON.stringify(l))}catch(e){}bagMarks()}
+function bagToggle(id){
+  const l=found(BAG).map(p=>p.id);
+  if(l.includes(id))return bagSet(l.filter(x=>x!==id));
+  if(l.length>=BAG_MAX)return say(`한 번에 ${BAG_MAX}개까지 담을 수 있어요.`);
+  bagSet([...l,id]);say(`담았어요. 지금 ${l.length+1}개를 한 번에 문의할 수 있어요.`);
+}
+function bagMarks(){ // 담기 버튼과 아래쪽 줄을 지금 담은 상품으로 맞춘다
+  const l=found(BAG),has=new Set(l.map(p=>p.id));
+  document.querySelectorAll('[data-add]').forEach(b=>{
+    const on=has.has(b.dataset.add),name=CAT.items.find(p=>p.id===b.dataset.add)?.name||'';
+    b.setAttribute('aria-pressed',on);
+    if(b.classList.contains('add')){b.innerHTML=ico(on?'M5 12.5l4.5 4.5L19 7.5':'M12 5v14M5 12h14');b.title='여러 상품을 담아 한 번에 문의하기';b.setAttribute('aria-label',`${name} 문의할 상품에 담기`)}
+    else b.textContent=on?'담았어요 · 다시 누르면 빼기':'담아서 다른 상품과 함께 문의하기';
+  });
+  $('#bagBar').hidden=!l.length||location.hash==='#order';document.body.classList.toggle('bagged',!$('#bagBar').hidden);
+  $('#bagN').textContent=`문의할 상품 ${l.length}개`;
+  if($('#bag').open&&!SENT)bagDraw();
+}
+function bagDraw(){
+  const l=found(SENT||BAG);
+  $('#bag').innerHTML=`<h2 id="bgName">${SENT?'문의한 상품':'문의할 상품'} <span class="num">${l.length}</span>개</h2>
+  ${l.length?`<ul>${l.map(p=>`<li><button class="bi" data-item="${esc(p.id)}">${pic(p.photos[0],p.category)}<span><small>${esc(p.brand)}</small><b>${esc(p.name)}</b></span></button>${SENT?'':`<button class="zb" data-out="${esc(p.id)}" aria-label="${esc(p.name)} 빼기">${ico('M6 6l12 12M18 6L6 18')}</button>`}</li>`).join('')}</ul>`:'<p class="fine">담은 상품이 없어요. 상품 사진의 + 버튼을 눌러 담아 주세요.</p>'}
+  ${SENT&&l.length<SENT.length?`<p class="fine">지금은 볼 수 없는 상품 ${SENT.length-l.length}개는 빠졌어요.</p>`:''}
+  ${!SENT&&l.length?`<button class="btn" id="bagAsk">${l.length>1?`${l.length}개 한 번에 문의하기`:'문의하기'}</button>`:''}
+  <div class="two">${!SENT&&l.length?'<button class="btn line" id="bagClear">모두 빼기</button>':''}<button class="btn line" id="bagClose">${SENT?'닫기':'더 둘러보기'}</button></div>`;
+}
+function bagAsk(){
+  const l=found(BAG),name=p=>[p.brand,p.name].filter(Boolean).join(' '),url=`${CONFIG.SITE}/p/${l.map(p=>encodeURIComponent(p.id)).join(',')}`;
+  ask(l.length>1?`안녕하세요, 상품 ${l.length}개 문의드려요.\n${l.map((p,i)=>`${i+1}. ${name(p)}`).join('\n')}\n${url}`:`안녕하세요, ${name(l[0])} 문의드려요.\n${url}`);
+}
+/* 문의 글의 링크로 들어오면(#item/품목 번호, 여러 개면 쉼표로 이어짐) 그 상품 창이나 목록을 연다 */
 function openLinked(){
   const m=/^#item\/(.+)$/.exec(location.hash);if(!m||!CAT)return;
-  let id='';try{id=decodeURIComponent(m[1])}catch(e){}
+  let ids=[];try{ids=[...new Set(decodeURIComponent(m[1]).split(',').filter(Boolean))].slice(0,BAG_MAX)}catch(e){}
   history.replaceState(null,'','#find'); // 창을 닫고 새로고침했을 때 다시 열리지 않게
-  if(CAT.items.some(p=>p.id===id)){if(!$('#dlg').open)detail(id)}else say('지금은 볼 수 없는 제품이에요. 다른 제품을 둘러봐 주세요.');
+  if(document.querySelector('dialog[open]'))return;
+  if(!found(ids).length)return say('지금은 볼 수 없는 제품이에요. 다른 제품을 둘러봐 주세요.');
+  if(ids.length<2)return detail(ids[0]);
+  SENT=ids;bagDraw();$('#bag').showModal();
 }
 function pick(i){ // 상세 화면의 큰 사진을 i번째로 바꾼다
   const p=$('#dlg')._p;$('#dlg')._i=i;$('#big').innerHTML=pic(p.photos[i],p.category,p.name);
@@ -299,6 +341,7 @@ $('#brand').addEventListener('change',e=>{F.brand=e.target.value;find();toList()
 $('#sort').addEventListener('change',e=>{F.sort=e.target.value;find();toList()});
 document.addEventListener('click',e=>{
   if(e.target===$('#dlg'))return $('#dlg').close();
+  if(e.target===$('#bag'))return $('#bag').close();
   if(e.target===$('#paste'))return $('#paste').close();
   if(e.target===$('#privacy'))return $('#privacy').close();
   if(e.target===$('#zoom'))return $('#zoom').close();
@@ -309,6 +352,12 @@ document.addEventListener('click',e=>{
   else if(d.page!=null){F.page=+d.page;find();toList();$('.pages [aria-current]')?.focus({preventScroll:true})}
   else if(d.item!=null)detail(d.item);
   else if(d.like!=null)like(d.like);
+  else if(d.add!=null)bagToggle(d.add);
+  else if(d.out!=null){bagSet(BAG.filter(x=>x!==d.out));$('#bagAsk,#bagClose')?.focus()}
+  else if(b.id==='bagOpen'){SENT=null;bagDraw();$('#bag').showModal()}
+  else if(b.id==='bagAsk')bagAsk();
+  else if(b.id==='bagClear'){bagSet([]);$('#bag').close();say('담은 상품을 모두 뺐어요.')}
+  else if(b.id==='bagClose')$('#bag').close();
   else if(d.ph!=null)pick(+d.ph);
   else if(b.id==='mag')zoomOpen();
   else if(d.zs!=null)zoomGo(+d.zs);
@@ -327,7 +376,7 @@ document.addEventListener('click',e=>{
 });
 const drawNotice=notices({el:$('#vNotice'),strip:$('#strip'),load:()=>rpc('shop_notices'),photo,esc,ico});
 function route(){const v=location.hash==='#order'?'order':/^#notice(\/|$)/.test(location.hash)?'notice':'find';$('#vFind').hidden=v!=='find';$('#vOrder').hidden=v!=='order';$('#vNotice').hidden=v!=='notice';if(v==='notice')drawNotice();
-  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0)}
+  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));bagMarks();scrollTo(0,0)}
 addEventListener('hashchange',()=>{route();openLinked()});
 order();route();loadCatalog().then(()=>{openLinked();loadLikes()});
 banner({el:$('#bn'),load:()=>rpc('shop_banners'),photo,esc,ico,go:bannerGo});

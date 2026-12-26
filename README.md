@@ -2,7 +2,7 @@
 
 - `site/` : 배포되는 웹앱 (Netlify가 이 폴더를 그대로 올림, `main` 브랜치에 올라오면 자동 배포)
 - `shop/site/` : 고객용 사이트 (첫 화면 배너, 베스트 슬라이드, 물품 찾기, 내 주문 조회, 공지사항). 별도 Netlify 사이트로 올림(Base directory = `shop`)
-- `shop/netlify/edge-functions/item.js` : 상품 링크(`/p/품목 번호`). 카카오톡 미리보기에 상품 이름과 사진이 나오게 한다. 고객용 사이트와 함께 자동 배포
+- `shop/netlify/edge-functions/item.js` : 상품 링크(`/p/품목 번호`, 여러 개는 쉼표로 이음). 카카오톡 미리보기에 상품 이름과 사진이 나오게 한다. 고객용 사이트와 함께 자동 배포
 - `tools/` : 고객용 사이트 미리보기 파일 만들기 (배포되지 않음)
 - `setup/` : Supabase 데이터베이스 설정 SQL과 설정 방법 (배포되지 않음)
 

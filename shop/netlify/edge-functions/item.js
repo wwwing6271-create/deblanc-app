@@ -1,26 +1,26 @@
-/* 상품 링크(/p/품목 번호). 카카오톡이 읽을 상품 이름과 사진을 알려주고, 사람이 열면 그 상품 창으로 보낸다.
+/* 상품 링크(/p/품목 번호, 여러 개면 /p/번호,번호). 카카오톡이 읽을 상품 이름과 사진을 알려주고, 사람이 열면 그 상품 창으로 보낸다.
    고객에게 공개된 품목만 나오는 shop_catalog만 부른다. 주소와 키는 shop/site/app/config.js와 같아야 한다(공개용 키). */
 const DB='https://yvfxoaloakxlehzuvzui.supabase.co',KEY='sb_publishable_G-EbqfEIw9XXqWjPhRVLGw_pMi6qQjE';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 export default async req=>{
   const url=new URL(req.url);
-  let id='',p=null,failed=false;
-  try{id=decodeURIComponent(url.pathname.slice(3))}catch(e){}
+  let ids=[],l=[],failed=false;
+  try{ids=[...new Set(decodeURIComponent(url.pathname.slice(3)).split(',').filter(Boolean))].slice(0,20)}catch(e){}
   try{
     const r=await fetch(`${DB}/rest/v1/rpc/shop_catalog`,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:'{}',signal:AbortSignal.timeout(4000)});
     if(!r.ok)throw 0;
-    p=(await r.json()).items.find(x=>x.id===id);
+    const {items}=await r.json();l=ids.map(id=>items.find(x=>x.id===id)).filter(Boolean);
   }catch(e){failed=true}
-  const title=p?[p.brand,p.name].filter(Boolean).join(' '):'DEBLANC';
-  const photo=p?.photos?.[0],img=photo?`${DB}/storage/v1/object/public/item-photos/${photo.replace(/_2k_t\.jpg$/,'_2k_m.jpg').split('/').map(encodeURIComponent).join('/')}`:'';
-  const to='/#item/'+encodeURIComponent(id);
+  const p=l[0],title=p?[p.brand,p.name].filter(Boolean).join(' ')+(l.length>1?` 외 ${l.length-1}개`:''):'DEBLANC';
+  const photo=l.find(x=>x.photos?.[0])?.photos[0],img=photo?`${DB}/storage/v1/object/public/item-photos/${photo.replace(/_2k_t\.jpg$/,'_2k_m.jpg').split('/').map(encodeURIComponent).join('/')}`:'';
+  const path=ids.map(encodeURIComponent).join(','),to='/#item/'+path;
   return new Response(`<!DOCTYPE html>
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta property="og:type" content="website"><meta property="og:site_name" content="DEBLANC">
-<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="DEBLANC에서 자세히 보기">
-<meta property="og:url" content="${esc(url.origin+'/p/'+encodeURIComponent(id))}">${img?`\n<meta property="og:image" content="${esc(img)}">`:''}
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${l.length>1?`DEBLANC에서 상품 ${l.length}개 보기`:'DEBLANC에서 자세히 보기'}">
+<meta property="og:url" content="${esc(url.origin+'/p/'+path)}">${img?`\n<meta property="og:image" content="${esc(img)}">`:''}
 <meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${esc(to)}">
 </head><body style="margin:0;padding:40px 20px;background:#f7f3ec;color:#26231f;font-family:sans-serif"><a href="${esc(to)}" style="color:inherit">상품 화면으로 가기</a></body></html>`,{headers:{
     'Content-Type':'text/html; charset=utf-8',
