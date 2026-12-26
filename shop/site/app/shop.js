@@ -110,24 +110,36 @@ function bannerGo(link){
 function detail(id){
   const p=CAT.items.find(x=>x.id===id);if(!p)return;
   // 링크(/p/품목 번호)를 함께 보내면 카카오톡이 상품 이름과 사진을 미리보기로 붙인다. 그 주소는 shop/netlify/edge-functions/item.js가 답한다
-  const ask=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 문의드려요.\n${CONFIG.SITE}/p/${encodeURIComponent(p.id)}`;
+  const text=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 문의드려요.\n${CONFIG.SITE}/p/${encodeURIComponent(p.id)}`;
   $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${p.photos.length>1?`<div class="thumbs">${p.photos.map((x,i)=>`<button data-ph="${i}" aria-pressed="${!i}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" data-full="${esc(photo(x))}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>
   <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><div class="ph"><p class="big">가격 문의</p>${heartBtn(p)}</div>${p.desc?`<p>${esc(p.desc)}</p>`:''}
   ${p.category?`<dl><dt>분류</dt><dd>${esc(p.category)}</dd></dl>`:''}
-  <div class="askbox"><p class="fine">${CAT.chat?'버튼을 누르면 아래 글이 복사되고 카카오톡 채팅방이 열려요. 채팅방에 붙여넣어 보내주세요.':'아래 글을 복사해 주문하시던 채널로 보내주세요.'}</p><p class="asktx" id="askTx">${esc(ask)}</p></div>
-  ${CAT.chat?`<a class="btn" id="chat" href="${esc(CAT.chat)}" target="_blank" rel="noopener">이 상품 문의하기</a>`:'<button class="btn" id="copy">문의 글 복사하기</button>'}
+  <div class="askbox"><p class="fine">${CAT.chat?'버튼을 누르면 아래 글이 복사돼요. 카카오톡 채팅방에 붙여넣어 보내주세요.':'아래 글을 복사해 주문하시던 채널로 보내주세요.'}</p><p class="asktx" id="askTx">${esc(text)}</p></div>
+  <button class="btn" id="copy">${CAT.chat?'이 상품 문의하기':'문의 글 복사하기'}</button>
   <button class="btn line" id="close">닫기</button></div></div>`;
   $('#dlg')._p=p;$('#dlg')._i=0;hearts();$('#dlg').showModal();
 }
 /* 문의 글을 복사한다. 인스타그램 같은 앱 안의 브라우저는 새 복사 기능이 막혀 있을 수 있어 예전 방식을 먼저 쓴다 */
-async function copyAsk(){
-  const t=$('#askTx').textContent,was=document.activeElement,a=document.createElement('textarea');
-  a.value=t;a.readOnly=true;a.className='off';$('#dlg').append(a);a.select();a.setSelectionRange(0,t.length);
+async function copyText(t){
+  const was=document.activeElement,a=document.createElement('textarea');
+  a.value=t;a.readOnly=true;a.className='off';($('#dlg').open?$('#dlg'):document.body).append(a);a.select();a.setSelectionRange(0,t.length);
   let ok=false;try{ok=document.execCommand('copy')}catch(e){}
   a.remove();was?.focus({preventScroll:true});
   if(!ok)try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
-  if(ok)say(CAT.chat?'문의 글을 복사했어요. 채팅방에 붙여넣어 주세요.':'문의 글을 복사했어요. 주문하시던 채널로 보내주세요.');
-  else{getSelection().selectAllChildren($('#askTx'));say('복사하지 못했어요. 문의 글을 길게 눌러 직접 복사해 주세요.')}
+  return ok;
+}
+/* 오픈채팅은 글을 미리 채워서 열 수 없다. 그래서 채팅방을 열기 전에 붙여넣는 방법을 크게 보여준다 */
+async function ask(t){
+  const ok=await copyText(t);
+  if(!CAT?.chat&&ok)return say('문의 글을 복사했어요. 주문하시던 채널로 보내주세요.');
+  const touch=matchMedia('(pointer:coarse)').matches;
+  $('#paste').innerHTML=`<h2 id="psName">${ok?'문의 글을 복사했어요':'아래 글을 직접 복사해 주세요'}</h2>
+  ${ok?'':`<p class="asktx">${esc(t)}</p>`}
+  ${CAT?.chat?`<div class="chatpic" aria-hidden="true"><b>${touch?'붙여넣기':'Ctrl + V'}</b><span>메시지 입력</span></div>
+  <ol class="steps"><li>아래 버튼으로 채팅방을 열어요.</li><li>${touch?'메시지 입력 칸을 <b>길게 눌러요.</b>':'메시지 입력 칸을 눌러요.'}</li><li>${touch?'<b>붙여넣기</b>를 누르고':'<b>Ctrl + V</b>로 붙여넣고'} 보내면 끝이에요.</li></ol>
+  <a class="btn" id="chat" href="${esc(CAT.chat)}" target="_blank" rel="noopener">카카오톡 채팅방 열기</a>`:'<p>복사한 글을 주문하시던 채널로 보내주세요.</p>'}
+  <button class="btn line" id="psClose">닫기</button>`;
+  $('#paste').showModal();
 }
 /* 문의 글의 링크로 들어오면(#item/품목 번호) 그 상품 창을 연다 */
 function openLinked(){
@@ -139,13 +151,6 @@ function openLinked(){
 function pick(i){ // 상세 화면의 큰 사진을 i번째로 바꾼다
   const p=$('#dlg')._p;$('#dlg')._i=i;$('#big').innerHTML=pic(p.photos[i],p.category,p.name);
   document.querySelectorAll('[data-ph]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.ph===i));
-}
-
-/* 목록에 없는 제품 문의: 문구를 복사하고, 오픈채팅방 주소가 있으면 함께 연다 */
-function askNew(b){
-  const t='안녕하세요, 찾는 제품이 있어 문의드려요. 브랜드: / 제품 이름: ';
-  navigator.clipboard.writeText(t).then(()=>say(CAT?.chat?'문의 문구를 복사했어요. 채팅방에 붙여넣어 주세요.':'문의 문구를 복사했어요. 주문하시던 채널로 보내주세요.'),()=>b.textContent=t);
-  if(CAT?.chat)window.open(CAT.chat,'_blank','noopener');
 }
 
 /* 중간·작은 사진 파일이 없으면(백업에서 되살린 경우 등) 큰 사진으로 바꿔 보여준다 */
@@ -294,6 +299,7 @@ $('#brand').addEventListener('change',e=>{F.brand=e.target.value;find();toList()
 $('#sort').addEventListener('change',e=>{F.sort=e.target.value;find();toList()});
 document.addEventListener('click',e=>{
   if(e.target===$('#dlg'))return $('#dlg').close();
+  if(e.target===$('#paste'))return $('#paste').close();
   if(e.target===$('#privacy'))return $('#privacy').close();
   if(e.target===$('#zoom'))return $('#zoom').close();
   if(e.target.closest('#zv')){if(Z.moved)Z.moved=false;else if(e.target.id==='zi')zoomToggle(e.clientX,e.clientY);else $('#zoom').close();return}
@@ -309,14 +315,15 @@ document.addEventListener('click',e=>{
   else if(b.id==='zk')zoomToggle();
   else if(b.id==='zx')$('#zoom').close();
   else if(d.o!=null){SEL=+d.o;order();document.querySelector(`[data-o="${SEL}"]`).focus({preventScroll:true})}
-  else if(b.id==='askNew')askNew(b);
+  else if(b.id==='askNew')ask('안녕하세요, 찾는 제품이 있어 문의드려요.\n브랜드: \n제품 이름: ');
   else if(b.id==='reset'){Object.assign(F,{q:'',cat:'전체',brand:''});find()}
   else if(b.id==='reload')loadCatalog().then(()=>{openLinked();loadLikes()});
   else if(b.id==='again'){RES=null;clearTimeout(LIVE_T);$('#nm').value=$('#ph').value='';err('');order();$('#nm').focus()}
   else if(b.id==='pvOpen')$('#privacy').showModal();
   else if(b.id==='pvClose')$('#privacy').close();
   else if(b.id==='close')$('#dlg').close();
-  else if(b.id==='chat'||b.id==='copy')copyAsk(); // 채팅방 링크는 그대로 열린다
+  else if(b.id==='copy')ask($('#askTx').textContent);
+  else if(b.id==='psClose')$('#paste').close();
 });
 const drawNotice=notices({el:$('#vNotice'),strip:$('#strip'),load:()=>rpc('shop_notices'),photo,esc,ico});
 function route(){const v=location.hash==='#order'?'order':/^#notice(\/|$)/.test(location.hash)?'notice':'find';$('#vFind').hidden=v!=='find';$('#vOrder').hidden=v!=='order';$('#vNotice').hidden=v!=='notice';if(v==='notice')drawNotice();
