@@ -20,20 +20,25 @@ async function shrinkPhoto(f,max){
 /* 사진 한 장을 세 크기로 줄여서 올린다. 품목에는 큰 사진 경로만 저장한다.
    큰 사진(_2k_t.jpg, 확대해서 볼 때) · 중간 사진(_2k_m.jpg, 고객용 목록과 상품 창) · 작은 사진(_2k_s.jpg)
    결과: {path} 올림 / {bad} 열 수 없는 사진 / {error} 올리기 실패 */
+const NO_RIGHT=/jwt|unauthorized|row-level|security policy/i; // 로그인이 풀린 경우라 다시 해도 소용없다
 const PHOTO_BIG=2000,PHOTO_MID=1200,PHOTO_SMALL=240;
 /* 보관함은 한 장에 2MB까지라, 무늬가 복잡해서 넘는 사진만 화질을 조금씩 낮춘다 */
-async function photoBlob(c,q){let b;for(const k of[1,.92,.82,.7,.5]){b=await new Promise(r=>c.toBlob(r,'image/jpeg',q*k));if(b.size<2e6)break}return b}
-async function putPhoto(id,f){
-  let big,mid,small;try{big=await shrinkPhoto(f,PHOTO_BIG);if(!PREVIEW){mid=await shrinkPhoto(big,PHOTO_MID);small=await shrinkPhoto(mid,PHOTO_SMALL)}}catch(e){return{bad:true}}
+async function photoBlob(c,q){let b;for(const k of[1,.92,.82,.7,.5]){b=await new Promise(r=>c.toBlob(r,'image/jpeg',q*k));if(!b)throw new Error('사진을 줄이지 못했어요');if(b.size<2e6)break}return b}
+/* 답이 오지 않는 일을 끝없이 기다리지 않는다 */
+const within=(p,ms,msg)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeout(()=>no(Object.assign(new Error(msg),{late:true})),ms))]).finally(()=>clearTimeout(t))};
+const PHOTO_WAIT={read:60000,send:120000,again:[1000,4000,15000]}; // again: 올리기에 실패했을 때 다시 해 보기까지 쉬는 시간
+async function putPhoto(id,f){try{return await putPhotoNow(id,f)}catch(e){return{error:e.message}}}
+async function putPhotoNow(id,f){
+  let big,mid,small;try{big=await within(shrinkPhoto(f,PHOTO_BIG),PHOTO_WAIT.read,'PC에서 사진 파일을 읽지 못했어요');if(!PREVIEW){mid=await shrinkPhoto(big,PHOTO_MID);small=await shrinkPhoto(mid,PHOTO_SMALL)}}catch(e){if(e.late)throw e;return{bad:true}}
   if(PREVIEW)return{path:big.toDataURL('image/jpeg',.85)};
   const base=`${id}/${uid()}_2k`;
   const up=async(c,path,q)=>{
     const blob=await photoBlob(c,q);
     for(let n=0;;n++){
-      const{error}=await SB.storage.from('item-photos').upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000'});
+      const{error}=await within(SB.storage.from('item-photos').upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000'}),PHOTO_WAIT.send,'서버가 답하지 않아요').catch(error=>({error}));
       if(!error||(n&&/exists/i.test(error.message)))return''; // 다시 시도했더니 이미 있으면 처음에 올라간 것
-      if(n)return error.message;
-      await new Promise(r=>setTimeout(r,1000)); // 잠깐 끊긴 것일 수 있어 한 번만 다시
+      if(n>=PHOTO_WAIT.again.length||NO_RIGHT.test(error.message))return error.message;
+      await new Promise(r=>setTimeout(r,PHOTO_WAIT.again[n])); // 잠깐 끊긴 것일 수 있어 다시
     }
   };
   const errs=await Promise.all([up(big,base+'_t.jpg',.85),up(mid,base+'_m.jpg',.85),up(small,base+'_s.jpg',.75)]),error=errs.find(Boolean);

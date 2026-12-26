@@ -514,7 +514,7 @@ body.jv-open .jv-panel{transform:none}
 .blk-common{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;align-items:end}
 .blk-common .row{min-height:38px}
 .blk-note:not(:empty){margin-top:5px;white-space:normal}
-.blk-grid{min-width:1000px}
+.blk-grid{min-width:1000px;table-layout:fixed}
 .blk-grid td{padding:8px 10px}
 .blk-grid td input:not([type=checkbox]){width:100%}
 .tail-grid td{padding:8px 10px;white-space:normal}

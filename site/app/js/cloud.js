@@ -9,7 +9,10 @@ const LOGIN_AT_KEY='dbl_login_at';
 const loginAt=()=>Number(localStorage.getItem(LOGIN_AT_KEY)||0);
 const loginExpired=()=>!loginAt()||Date.now()-loginAt()>CLOUD_KEEP_HOURS*3600000;
 const CONFIGURED=typeof CONFIG==='object'&&/^https:\/\/.+/.test(CONFIG.SUPABASE_URL||'')&&(CONFIG.SUPABASE_KEY||'').length>20;
-const SB=CONFIGURED?supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY,{auth:{storage:window.localStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}):null;
+/* 서버가 답을 주지 않으면 끝없이 기다리지 않고 끊는다(끊긴 요청은 오류로 돌아와 다시 시도하거나 안내할 수 있다). 사진은 용량이 커서 더 기다린다. */
+const NET_WAIT={photo:90000,etc:60000};
+const netFetch=(u,o={})=>{const t=AbortSignal.timeout(String(u?.url||u).includes('/storage/')?NET_WAIT.photo:NET_WAIT.etc);return fetch(u,{...o,signal:o.signal?AbortSignal.any([o.signal,t]):t})};
+const SB=CONFIGURED?supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY,{auth:{storage:window.localStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false},global:{fetch:netFetch}}):null;
 let CLOUD={uid:null,email:'',version:0,exists:false,timer:null,saving:false,pending:false,lastSaved:null,error:null};
 
 /* ---------- 화면 전환 ---------- */
@@ -110,6 +113,7 @@ async function enterApp(){
   if(!loginAt())localStorage.setItem(LOGIN_AT_KEY,String(Date.now()));
   renderNav();renderBackupNote();renderCloudNote();render();startIdle();startSync();
   if(BRAND_FIXED){toast(`브랜드 이름 ${BRAND_FIXED}건을 대표 이름으로 맞췄어요`);BRAND_FIXED=0;save()}
+  bulkRestore();
 }
 async function fetchData(){
   const{data,error}=await SB.from('app_data').select('data,version').eq('id','main').maybeSingle();
@@ -138,11 +142,12 @@ async function pushData(){
   }
   CLOUD.saving=false;
   if(res.error){CLOUD.error=res.error.message;if(/JWT|session|aal/i.test(res.error.message))return sessionExpired()}
-  else CLOUD.lastSaved=new Date();
+  else{CLOUD.lastSaved=new Date();CLOUD.saves=(CLOUD.saves||0)+1}
   renderCloudNote();
 }
 async function conflict(){
-  alert('다른 기기(휴대폰 등)에서 먼저 바뀐 내용이 있어요.\n최신 내용을 다시 불러옵니다. 방금 입력한 내용은 다시 한 번 입력해주세요.');
+  if(BULK_BUSY)toast('다른 기기에서 바뀐 내용을 불러왔어요'); // 폴더째 등록 중에는 알림창이 올리기를 막지 않게 하고, 등록할 상품은 bulkCommit이 다시 넣는다
+  else alert('다른 기기(휴대폰 등)에서 먼저 바뀐 내용이 있어요.\n최신 내용을 다시 불러옵니다. 방금 입력한 내용은 다시 한 번 입력해주세요.');
   await fetchData();renderNav();render();renderCloudNote();
 }
 function renderCloudNote(){

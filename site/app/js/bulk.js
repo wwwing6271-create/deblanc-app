@@ -1,6 +1,9 @@
 /* ================= 품목 폴더째 등록 =================
    PC에서 '상품마다 폴더 하나'로 정리한 폴더를 통째로 골라 한 번에 등록한다. 폴더 이름이 품목명이 된다.
-   - 사진을 모두 올린 뒤 마지막에 한 번만 저장한다. 올리는 사이 다른 기기에서 바뀐 내용은 먼저 받아서 합친다.
+   - 상품 하나의 사진이 다 올라가면 바로 이 브라우저에 적어 두고, 50개나 3분마다 서버에 모아 저장한다.
+     저장할 때마다 전체 자료의 이전 본이 하나씩 쌓여(최근 60개) 상품마다 저장하면 되돌릴 본이 금방 밀려나기 때문이다.
+     창이 닫혀 서버에 못 간 상품은 다음에 관리 사이트를 열 때 bulkRestore가 저장한다.
+   - 올리는 사이 다른 기기에서 바뀐 내용은 먼저 받아서 합친다.
    - 못 올린 상품은 목록에 남아 다시 시도할 수 있고, 이미 있는 품목은 처음에 선택이 꺼져 있다.
 */
 let BULK=null,BULK_BUSY=false;
@@ -18,7 +21,7 @@ function bulkGroups(files){
     let n=only1?1:2;while(n<dir.length&&!holds.has(dir.slice(0,n).join('/')))n++;
     if(dir.length<n){loose++;continue} // 상품 폴더에 넣지 않은 사진
     const key=dir.slice(0,n).join('/');
-    if(!m.has(key))m.set(key,{name:dir[n-1],parent:dir[n-2]||'',files:[]});
+    if(!m.has(key))m.set(key,{src:key,name:dir[n-1],parent:dir[n-2]||'',files:[]});
     m.get(key).files.push(f);
   }
   const by=(a,b)=>a.localeCompare(b,'ko',{numeric:true});
@@ -27,14 +30,23 @@ function bulkGroups(files){
   list.forEach(g=>g.files.sort((a,b)=>depth(a)-depth(b)||by(a.webkitRelativePath||a.name,b.webkitRelativePath||b.name)));
   return{list,loose};
 }
-const bulkSame=r=>DB.items.some(i=>sameItem(i,r));
+/* 이름으로 찾는 표. 상품이 수천 개면 줄마다 전체를 훑을 수 없어, 한 번 만들어 같은 작업 안에서만 쓰고 버린다. */
+const nameKey=x=>lc(nfc(x.name));
+const nameMap=list=>{const m=new Map();list.forEach(x=>{const k=nameKey(x);m.has(k)?m.get(k).push(x):m.set(k,[x])});return m};
+let BULK_IX=null;
+function bulkIx(){
+  if(!BULK_IX){BULK_IX={items:nameMap(DB.items),src:new Set(DB.items.map(i=>i.src).filter(Boolean)),rows:nameMap(BULK.rows)};queueMicrotask(()=>BULK_IX=null)}
+  return BULK_IX;
+}
+/* 이미 있는 품목인지: 같은 폴더에서 등록했거나(이름을 고쳤어도), 이름이 같은 품목 */
+const bulkSame=r=>!!(r.src&&bulkIx().src.has(r.src))||(bulkIx().items.get(nameKey(r))||[]).some(i=>sameItem(i,r));
 /* 이름 끝 괄호 숫자를 빼면 등록된 품목이나 함께 등록할 다른 상품과 이름이 같아지는지 */
-const bulkTailClash=r=>{const t={name:cutTail(r.name),brand:r.brand};return bulkSame(t)||BULK.rows.some(x=>x!==r&&x.on&&sameItem(x,t))};
+const bulkTailClash=r=>{const t={name:cutTail(r.name),brand:r.brand};return bulkSame(t)||(bulkIx().rows.get(nameKey(t))||[]).some(x=>x!==r&&x.on&&sameItem(x,t))};
 /* 폴더 이름에 붙은 "(1)" 같은 숫자를 올리기 전에 뺀다. 이름이 겹치게 되는 상품은 구별할 수 있게 숫자를 남긴다. */
 function bulkTail(){
   const todo=BULK.rows.filter(r=>r.on&&hasTail(r.name)),was=new Map(todo.map(r=>[r,r.name])),keep=[],cut=[];
   if(!todo.length){toast('선택한 상품 중에 이름 끝에 괄호 숫자가 있는 상품이 없어요');return}
-  todo.forEach(r=>{if(bulkTailClash(r))keep.push(r);else{r.name=cutTail(r.name);cut.push(r)}});
+  todo.forEach(r=>{if(bulkTailClash(r))keep.push(r);else{r.name=cutTail(r.name);cut.push(r);const m=bulkIx().rows,k=nameKey(r);m.has(k)?m.get(k).push(r):m.set(k,[r])}});
   const list=(a,f)=>a.slice(0,8).map(r=>'· '+f(r)).join('\n')+(a.length>8?`\n· 외 ${a.length-8}개`:'');
   const kept=keep.length?`숫자를 빼면 다른 상품과 이름이 같아지는 ${keep.length}개는 그대로 둬요. 표에서 이름을 직접 고칠 수 있어요.\n${list(keep,r=>r.name)}`:'';
   if(!cut.length){alert(kept);return}
@@ -44,20 +56,23 @@ function bulkTail(){
 function bulkPick(files){
   const{list,loose}=bulkGroups(files),b=BULK;
   b.loose=loose;b.msg=list.length?'':'이 폴더에서 상품 사진을 찾지 못했어요. 상품마다 폴더를 만들어 사진을 넣었는지 확인해 주세요.';
-  b.rows=list.map(g=>{const r={id:uid(),name:g.name,brand:brandCode(g.parent)?.name||'',category:'',supplier:'',lead:'',pub:false,best:false,files:g.files,thumb:null,err:''};r.on=!bulkSame(r);if(r.on)bulkFill(r);return r});
+  b.rows=list.map(g=>{const r={id:uid(),src:g.src,name:g.name,brand:brandCode(g.parent)?.name||'',category:'',supplier:'',lead:'',pub:false,best:false,files:g.files,thumb:null,err:''};r.on=!bulkSame(r);if(r.on)bulkFill(r);return r});
+  const had=b.rows.filter(r=>!r.on).length;b.msgOk=had>0;if(had)b.msg=`이미 등록된 상품 ${had.toLocaleString('ko-KR')}개는 선택을 껐어요. 나머지 ${(b.rows.length-had).toLocaleString('ko-KR')}개만 올라가요.`;b.keep=false;
   renderBulk();bulkThumbs(b);
 }
 /* 대표 사진을 작게 그려 보여준다. 사이트 보안 규칙이 blob: 그림을 막으므로 data: 로 만든다. */
 async function bulkThumbs(b){
   for(const r of [...b.rows]){
     if(BULK!==b||!b.rows.includes(r))continue;
-    try{r.thumb=(await shrinkPhoto(r.files[0],112)).toDataURL('image/jpeg',.7)}catch(e){r.thumb=''}
+    while(BULK_BUSY)await new Promise(r=>setTimeout(r,1000)); // 올리는 동안에는 올리기에 힘을 쓴다
+    if(BULK!==b||!b.rows.includes(r))continue;
+    try{r.thumb=(await within(shrinkPhoto(r.files[0],112),PHOTO_WAIT.read,'')).toDataURL('image/jpeg',.7)}catch(e){r.thumb=''}
     const el=$('#blkT_'+r.id);if(el)el.innerHTML=bulkThumb(r);
   }
 }
 const bulkThumb=r=>r.thumb?`<img src="${r.thumb}" alt="">`:`<span class="small muted">${r.thumb===''?'열 수 없는 사진':'...'}</span>`;
 
-function bulkModal(){if(!BULK_BUSY&&!BULK?.rows.some(r=>r.err))BULK=blankBulk();openModal('<div id="blk"></div>');$('#modal').classList.add('wide');renderBulk()}
+function bulkModal(){if(!BULK_BUSY&&!(BULK?.keep&&BULK.rows.length))BULK=blankBulk();openModal('<div id="blk"></div>');$('#modal').classList.add('wide');renderBulk()}
 const bulkRow=id=>BULK.rows.find(r=>r.id===id);
 const bulkVal=(k,v)=>k==='brand'?brandName(v):typeof v==='string'?v.trim():v;
 /* 비어 있는 칸만 위쪽 값으로 채운다 (폴더에서 읽은 브랜드나 직접 고친 값은 그대로) */
@@ -109,9 +124,11 @@ function renderBulk(){
     <td>${inp(r,'name','품목명')}<div class="blk-note" id="blkN_${r.id}">${bulkNote(r)}</div></td>
     <td>${inp(r,'brand','브랜드','dlBrands')}</td><td>${inp(r,'category','분류','dlCategories')}</td><td>${inp(r,'supplier','공급처','dlSuppliers')}</td><td>${inp(r,'lead','예상 납기')}</td>
     <td>${chk(r,'pub','고객에게 공개')}</td><td>${chk(r,'best','베스트')}</td><td class="n">${r.files.length}장</td></tr>`).join('')}</tbody></table></div>
+  ${BULK_BUSY?'<div class="hint">이 창을 닫고 다른 화면을 봐도 계속 올라가요. 브라우저나 PC를 끄면 멈추지만, 끝난 상품은 저장돼요. 다음에 같은 폴더를 다시 고르면 나머지부터 올려요.</div>':''}
   <div class="hint">기본 원가와 메모는 등록한 뒤 품목마다 넣을 수 있어요.</div>`:''}
   <div class="foot"><span class="muted" id="blkProg" role="status">${esc(BULK_BUSY?b.prog||'':'')}</span><div class="grow"></div>
    <label class="btn" ${BULK_BUSY?'hidden':''}>${b.rows.length?'다른 폴더 고르기':'폴더 고르기'}<input type="file" id="blkFile" webkitdirectory multiple style="display:none" onchange="bulkPick(this.files)"></label>
+   ${BULK_BUSY?`<button onclick="bulkHalt()" ${b.halt?'disabled':''}>${b.halt?'멈추는 중...':'멈추기'}</button>`:''}
    ${b.rows.length?`<button class="primary" id="blkGo" onclick="bulkSave()" ${BULK_BUSY||!n?'disabled':''}>${BULK_BUSY?'올리는 중...':`${n}개 상품 등록`}</button>`:''}</div>`;
 }
 function bulkProg(t){BULK.prog=t;const el=$('#blkProg');if(el)el.textContent=t}
@@ -123,30 +140,83 @@ async function bulkSave(){
   const same=todo.filter(bulkSame).length;
   if(same&&!confirm(`이미 있는 품목과 이름이 같은 상품이 ${same}개 있어요. 새 품목으로 또 등록할까요?`))return;
   for(const v of new Set(todo.map(r=>r.brand))){const name=askBrand(v);if(name===null)return;todo.forEach(r=>{if(r.brand===v)r.brand=name})}
-  BULK_BUSY=true;b.msg='';b.msgOk=false;b.rows.forEach(r=>r.err='');bulkProg('');renderBulk();
-  const done=[];let stop='',skipped=0;
-  try{
-    for(const[i,r]of todo.entries()){
-      const files=r.files.slice(0,PHOTO_MAX),step=n=>bulkProg(`상품 ${todo.length}개 중 ${i+1}번째 · ${r.name} · 사진 ${n}/${files.length}`);step(0);
-      const{paths:photos,bad,error}=await putPhotos(r.id,files,step,r.up??=new Map()); // 끊긴 뒤 다시 누르면 올린 사진은 건너뛴다
-      if(error){stop=error;r.err='아직 다 올리지 못했어요';break}
-      if(!photos.length){r.err='사진을 열 수 없어요. JPG나 PNG로 바꿔 주세요.';continue}
+  BULK_BUSY=true;Object.assign(b,{msg:'',msgOk:false,keep:true,halt:false});b.rows.forEach(r=>r.err='');bulkProg('');renderBulk();
+  const queue=[...todo],ready=[],tries=new Map(),now=new Set(),N=n=>n.toLocaleString('ko-KR');
+  let stop='',saved=0,skipped=0,fails=0,lost=0,last=Date.now(),flushing=null,awake=null;
+  navigator.wakeLock?.request('screen').then(w=>{awake=w;if(!BULK_BUSY)w.release()}).catch(()=>{}); // 올리는 동안 PC 화면이 저절로 꺼져 잠들지 않게
+  const show=(t='')=>bulkProg(`${N(todo.length)}개 중 ${N(saved+ready.length)}개 끝 · 저장됨 ${N(saved)}개${t||(now.size?` · 올리는 중: ${[...now].map(r=>r.name).join(', ')}`:'')}`);
+  /* 끝난 상품을 모아 서버에 저장하고 목록에서 뺀다. 한 번에 하나씩만 한다. */
+  const flush=async()=>{
+    while(flushing)await flushing;
+    const take=ready.slice();if(!take.length)return true;last=Date.now();
+    flushing=bulkCommit(take.map(x=>x.item)).catch(()=>false);const ok=await flushing;flushing=null;
+    if(ok){ready.splice(0,take.length);saved+=take.length;const ids=new Set(take.map(x=>x.r));b.rows=b.rows.filter(r=>!ids.has(r));ids.forEach(r=>$('#blkR_'+r.id)?.remove());show()}
+    return ok;
+  };
+  const work=async()=>{
+    while(queue.length&&!stop&&!b.halt){
+      const r=queue.shift();now.add(r);show();
+      const files=r.files.slice(0,PHOTO_MAX);
+      const{paths:photos,bad,error}=await putPhotos(r.id,files,()=>{},r.up??=new Map()); // 다시 할 때 올린 사진은 건너뛴다
+      now.delete(r);
+      if(error){
+        const n=(tries.get(r)||0)+1;tries.set(r,n);fails++;
+        if(NO_RIGHT.test(error)||fails>=BULK_T.giveUp){stop=error;r.err='아직 다 올리지 못했어요';break}
+        if(n<3)queue.push(r);else{r.err=`올리지 못했어요 (${error})`;lost++} // 이 상품만 안 되는 것이면 건너뛰고 계속한다
+        show(' · 연결이 불안정해서 다시 시도하는 중');
+        await new Promise(k=>setTimeout(k,Math.min(BULK_T.rest*fails,60000)));continue;
+      }
+      fails=0;
+      if(!photos.length){r.err='사진을 열 수 없어요. JPG나 PNG로 바꿔 주세요.';lost++;continue}
       skipped+=bad.length;
-      done.push({r,item:{id:r.id,createdAt:todayStr(),name:r.name,brand:r.brand,category:r.category,cost:0,supplier:r.supplier,memo:'',auto:false,pub:r.pub?'Y':'N',lead:r.lead,pubDesc:'',photos,...(r.pub?{pubAt:nowStamp()}:{}),best:r.best?'Y':'N',...(r.best?{bestAt:nowStamp()}:{})}});
+      const item={id:r.id,createdAt:todayStr(),src:r.src,name:r.name,brand:r.brand,category:r.category,cost:0,supplier:r.supplier,memo:'',auto:false,pub:r.pub?'Y':'N',lead:r.lead,pubDesc:'',photos,...(r.pub?{pubAt:nowStamp()}:{}),best:r.best?'Y':'N',...(r.best?{bestAt:nowStamp()}:{})};
+      ready.push({r,item});bulkLogAdd(item);show();
+      if(!flushing&&(ready.length>=BULK_T.every||Date.now()-last>BULK_T.ms))await flush();
     }
-    if(done.length){
-      await bulkFresh();
-      done.forEach(({item})=>{if(item.brand&&!brandCode(item.brand))codeList('brand').push({name:item.brand,alias:'',use:true});addCode('supplier',item.supplier);addCode('category',item.category);DB.items.push(item)});
-      save();
-    }
-  }catch(e){stop=stop||e.message}
-  finally{BULK_BUSY=false}
-  const ids=new Set(done.filter(d=>DB.items.includes(d.item)).map(d=>d.r));b.rows=b.rows.filter(r=>!ids.has(r));
-  const left=b.rows.filter(r=>r.err).length;
-  const text=[ids.size?`${ids.size}개 상품을 등록했어요.`:'',skipped?`열 수 없는 사진 ${skipped}장은 뺐어요.`:'',stop?`사진을 올리지 못해 멈췄어요(${stop}). 남은 상품은 다시 등록을 눌러 주세요.`:left?`${left}개는 사진을 열 수 없어 남겨 두었어요.`:''].filter(Boolean).join(' ');
-  if(!stop&&!left&&!skipped){if($('#blk'))closeModal();toast(text)}
-  else{b.msg=text;b.msgOk=!stop&&!left;if($('#blk')&&$('#modalBg').classList.contains('on'))renderBulk();else alert(text)}
-  render();
+  };
+  let ok=false;
+  try{await Promise.all([work(),work()]);show(' · 저장하는 중');ok=await flush()}catch(e){stop=stop||e.message}
+  finally{BULK_BUSY=false;awake?.release().catch(()=>{})}
+  if(!ok)ready.forEach(({r})=>r.err='사진은 올렸고 저장만 남았어요');
+  const text=[saved?`${N(saved)}개 상품을 등록했어요.`:'',!ok&&ready.length?`${N(ready.length)}개는 인터넷 문제로 저장을 마치지 못했어요. 이 브라우저에 적어 두었으니 다시 등록을 누르거나, 관리 사이트를 다시 열면 저장돼요.`:'',
+    skipped?`열 수 없는 사진 ${N(skipped)}장은 뺐어요.`:'',lost?`${N(lost)}개는 올리지 못해 남겨 두었어요.`:'',stop?(NO_RIGHT.test(stop)?'로그인이 풀려서 멈췄어요. 새로고침해서 다시 로그인한 뒤 같은 폴더를 골라 주세요.':`연결이 계속 안 돼서 멈췄어요(${stop}). 인터넷을 확인하고 다시 등록을 눌러 주세요.`):b.halt?'나머지는 등록을 누르면 이어서 올려요.':''].filter(Boolean).join(' ');
+  if(ok&&!stop&&!lost&&!b.halt)b.keep=false;
+  if(ok&&!stop&&!lost&&!skipped&&!b.halt){if($('#blk'))closeModal();toast(text)}
+  else{b.msg=text;b.msgOk=ok&&!stop&&!lost;if($('#blk')&&$('#modalBg').classList.contains('on'))renderBulk();else alert(text)}
+  if(TAB==='items')render();
+}
+function bulkHalt(){BULK.halt=true;renderBulk()}
+/* every개나 ms마다 서버에 저장. 잇따라 giveUp번 실패하면 멈춘다(쉬는 시간이 점점 늘어 10분쯤 버틴다). */
+const BULK_T={every:50,ms:180000,rest:5000,giveUp:16};
+
+/* 사진은 다 올렸지만 아직 서버에 저장하지 못한 상품을 이 브라우저에 적어 둔다 */
+const BULK_LOG='dbl_bulk_ready';
+const bulkLog=()=>{try{return JSON.parse(localStorage.getItem(BULK_LOG))||[]}catch(e){return[]}};
+const bulkLogPut=l=>{try{l.length?localStorage.setItem(BULK_LOG,JSON.stringify(l)):localStorage.removeItem(BULK_LOG)}catch(e){}};
+const bulkLogAdd=item=>{if(!PREVIEW)bulkLogPut([...bulkLog().filter(x=>x.id!==item.id),item])};
+/* 상품들을 품목에 넣고 서버에 저장될 때까지 확인한다. 다른 기기와 부딪히거나 잠깐 끊기면 다시 한다. 저장되면 true. */
+async function bulkCommit(items){
+  const missing=()=>{const have=new Set([...DB.items,...DB.trash.items].map(i=>i.id));return items.filter(i=>!have.has(i.id))};
+  const add=()=>{const l=missing();
+    l.forEach(i=>{if(i.brand&&!brandCode(i.brand))codeList('brand').push({name:i.brand,alias:'',use:true});addCode('supplier',i.supplier);addCode('category',i.category);DB.items.push(i)});
+    return l.length;
+  };
+  if(PREVIEW){add();return true}
+  for(let n=0,sent=false;n<4;n++){
+    if(n)await new Promise(r=>setTimeout(r,BULK_T.rest*n));
+    await bulkFresh();
+    const was=CLOUD.saves||0;
+    if(add()||sent||CLOUD.error){save();sent=true}
+    for(let t=Date.now();(CLOUD.pending||CLOUD.saving)&&Date.now()-t<NET_WAIT.etc*2;)await new Promise(r=>setTimeout(r,200));
+    if((!sent||(CLOUD.saves||0)>was)&&!CLOUD.pending&&!CLOUD.saving&&!CLOUD.error&&!missing().length){const ids=new Set(items.map(i=>i.id));bulkLogPut(bulkLog().filter(i=>!ids.has(i.id)));return true}
+  }
+  return false;
+}
+/* 지난번에 창이 닫혀 저장하지 못한 상품이 있으면 저장한다 (관리 사이트에 들어올 때) */
+async function bulkRestore(){
+  const l=bulkLog();if(PREVIEW||!l.length)return;
+  const had=new Set([...DB.items,...DB.trash.items].map(i=>i.id)),n=l.filter(i=>!had.has(i.id)).length;
+  if(await bulkCommit(l)&&n){toast(`지난번에 올리다 만 상품 ${n}개를 저장했어요`);if(canRedraw())render()}
 }
 /* 사진을 올리는 몇 분 사이 다른 기기에서 저장했으면, 저장이 부딪혀 방금 올린 상품이 사라지지 않게 먼저 받아 온다. */
 async function bulkFresh(){
