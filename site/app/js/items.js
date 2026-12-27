@@ -177,6 +177,6 @@ function saveItem(id){
   addCode('supplier',v.supplier);addCode('category',v.category);
   const cur=DB.items.find(x=>x.id===id);if(cur)renameItem(cur,name); // 브랜드를 바꾸기 전 값으로 수주를 찾는다
   if(id)Object.assign(cur,v);else DB.items.push({id:ITEM_NEW_ID,createdAt:todayStr(),...v});
-  save();closeModal();render();
+  save();closeModal();render();toast(id?'품목을 수정했어요':'품목을 등록했어요');
 }
 function delItem(id){if(!DB.items.some(x=>x.id===id)){toast('이미 삭제된 품목이에요');return}if(!confirm("품목을 삭제할까요? (이미 입력한 수주 기록은 그대로 남아요)\n삭제한 품목은 '삭제 여부 Y'로 조회해서 복원할 수 있어요."))return;softDelete('items',id);closeModal();save();render()}

@@ -36,6 +36,8 @@ function render(){
 function refreshDatalists(){
   const sup=codeNames('supplier');$('#dlCategories').innerHTML=codeNames('category').map(s=>`<option value="${esc(s)}">`).join('');
   $('#dlBrands').innerHTML=codeList('brand').filter(b=>b.use!==false).map(b=>`<option value="${esc(b.name)}">${esc(b.alias||'')}</option>`).join('');
+  const mine=new Set(DB.items.map(i=>i.brand).filter(Boolean)),brands=brandIndex(codeList('brand')); // 품목 화면의 검색 칸에는 등록된 품목이 있는 브랜드만
+  $('#dlItemBrands').innerHTML=[...mine].sort((a,b)=>a.localeCompare(b,'ko')).map(n=>`<option value="${esc(n)}">${esc(brandFind(n,brands)?.alias||'')}</option>`).join('');
   $('#dlSuppliers').innerHTML=sup.map(s=>`<option value="${esc(s)}">`).join('');
 }
 function openModal(html){$('#modal').classList.remove('wide');$('#modal').innerHTML=html;$('#modalBg').classList.add('on')}

@@ -2,6 +2,7 @@
    공통 부품
    - searchPanel(id, fields, state): 위쪽 검색조건. [조회]나 Enter로 검색, [초기화]로 기본값.
    - grid(id, cols, rows, opt): 아래쪽 조회 표. 제목 클릭 정렬, 클릭 선택, 더블클릭 상세(터치 기기는 한 번 탭).
+     opt.idle을 켜면 아직 조회하기 전이라 건수와 엑셀 단추 없이 안내(opt.empty)만 보인다.
      opt.multi를 켜면 Ctrl+클릭(하나씩 더하고 빼기)과 Shift+클릭(사이 모두)으로 여러 행을 고른다.
 */
 const IS_TOUCH=matchMedia('(pointer:coarse)').matches;
@@ -38,7 +39,7 @@ function grid(id,cols,rows,opt={}){
   const head=cols.map(c=>`<th class="${c.n?'n':''}" style="${c.w?'width:'+c.w:''}" onclick="sortGrid('${id}','${c.k}')">${c.label}${g.sort===c.k?`<span class="arr">${g.dir<0?'▼':'▲'}</span>`:''}</th>`).join('');
   const body=rows.map(r=>`<tr data-id="${esc(r.id)}" class="${g.picks.has(r.id)?'sel':''} ${opt.rowCls?opt.rowCls(r):''}">${cols.map(c=>`<td class="${c.n?'n':''} ${c.cls||''}">${c.render?c.render(r):esc(r[c.k]??'')}</td>`).join('')}</tr>`).join('');
   const sums=opt.sums?`<tfoot><tr>${cols.map((c,i)=>`<td class="${c.n?'n':''}">${i===0?(opt.sumLabel||'합계'):(opt.sums[c.k]?opt.sums[c.k](rows):'')}</td>`).join('')}</tr></tfoot>`:'';
-  return`<div class="grid-bar"><span class="cnt-label">조회 결과 <b>${rows.length.toLocaleString('ko-KR')}</b>건</span><span class="cnt-label" id="picks_${id}">${picksText(g)}</span><span class="hint-dbl">${IS_TOUCH?'행을 누르면 상세 보기':'더블클릭하면 상세 보기'+(opt.multi?' · Ctrl나 Shift를 누르고 클릭하면 여러 개 선택':'')}</span><div class="grow"></div>${opt.actions||''}<button class="sm" onclick="gridCSV('${id}')">엑셀(CSV)</button></div>
+  return`<div class="grid-bar">${opt.idle?'':`<span class="cnt-label">조회 결과 <b>${rows.length.toLocaleString('ko-KR')}</b>건</span><span class="cnt-label" id="picks_${id}">${picksText(g)}</span><span class="hint-dbl">${IS_TOUCH?'행을 누르면 상세 보기':'더블클릭하면 상세 보기'+(opt.multi?' · Ctrl나 Shift를 누르고 클릭하면 여러 개 선택':'')}</span>`}<div class="grow"></div>${opt.actions||''}${opt.idle?'':`<button class="sm" onclick="gridCSV('${id}')">엑셀(CSV)</button>`}</div>
   <div class="grid-wrap">${rows.length?`<table class="grid" id="grid_${id}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${sums}</table>`:`<div class="empty">${opt.empty||'조건에 맞는 자료가 없습니다'}</div>`}</div>`;
 }
 const picksText=g=>g.picks.size>1?`선택 <b>${g.picks.size.toLocaleString('ko-KR')}</b>건`:'';
@@ -215,7 +216,7 @@ function custDetail(id){
 const SI_DEFAULT=()=>({brand:'',name:'',category:'',supplier:'',auto:'',sold:'',pub:'',best:'',del:'N'});
 let SI=SI_DEFAULT();
 const SI_FIELDS=()=>[
-  {k:'brand',label:'브랜드',list:'dlBrands'},
+  {k:'brand',label:'브랜드',list:'dlItemBrands',ph:'등록된 브랜드'},
   {k:'name',label:'품목명'},
   {k:'category',label:'분류',type:'select',options:[['','전체'],...codeNames('category',true)]},
   {k:'supplier',label:'공급처',type:'select',options:[['','전체'],...codeNames('supplier',true)]},
@@ -226,12 +227,14 @@ const SI_FIELDS=()=>[
   DEL_FIELD
 ];
 function itemStats(id){const st={qty:0,sales:0,cost:0,orders:0,last:''};DB.orders.filter(o=>!isCancel(o)).forEach(o=>{let hit=false;o.lines.forEach(l=>{if(l.itemId!==id)return;hit=true;st.qty+=num(l.qty);st.sales+=lineSales(l);st.cost+=lineCost(l)});if(hit){st.orders++;if(o.date>st.last)st.last=o.date}});return st}
+/* 품목이 많으면 전체 목록이 무거워서, 처음에는 표를 비워 두고 [조회]를 눌렀을 때만(s.asked) 찾는다. [초기화]를 누르면 다시 비운다. */
 function renderItems(){
-  loadLikes();
-  const s=SI,bi=brandIndex(codeList('brand'));
-  const rows=delSrc('items',s.del??'N').map(i=>{const{cost:soldCost,...st}=itemStats(i.id);return{...i,...st,soldCost}}).filter(i=>
+  const s=SI,bi=brandIndex(codeList('brand')),idle=!s.asked;
+  if(!idle)loadLikes();
+  const rows=idle?[]:delSrc('items',s.del??'N').filter(i=>
     brandHas(i.brand,s.brand,bi)&&has(i.name,s.name)&&has(i.category,s.category)&&has(i.supplier,s.supplier)&&
-    (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.sold||(s.sold==='y'?i.qty>0:i.qty===0))&&(!s.pub||(s.pub==='Y')===(i.pub==='Y'))&&(!s.best||i.best==='Y'));
+    (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.pub||(s.pub==='Y')===(i.pub==='Y'))&&(!s.best||i.best==='Y'))
+    .map(i=>{const{cost:soldCost,...st}=itemStats(i.id);return{...i,...st,soldCost}}).filter(i=>!s.sold||(s.sold==='y'?i.qty>0:i.qty===0)); // 판매 집계는 찾은 품목만
   const cols=[
     {k:'_cart',label:'담기',desc:1,csv:false,val:r=>inCart(r.id)?1:0,render:r=>r.deleted==='Y'?'':cartBtn(r.id)},
     {k:'_photo',label:'사진',desc:1,csv:false,val:r=>r.photos?.length?1:0,render:r=>`<span class="grid-pic">${thumbBox(r)}</span>`},
@@ -250,10 +253,10 @@ function renderItems(){
   ];
   if(s.del!=='N')cols.push(DEL_COL);
   screen('품목','',searchPanel('items',SI_FIELDS(),SI),
-    grid('items',cols,rows,{sort:'brand',dir:1,multi:1,open:id=>inTrash('items',id)?trashModal('items',id):itemDetail(id),
+    grid('items',cols,rows,{sort:'brand',dir:1,multi:1,idle,open:id=>inTrash('items',id)?trashModal('items',id):itemDetail(id),
       actions:`<button class="sm primary" onclick="itemModal()">+ 품목 등록</button><button class="sm" onclick="bulkModal()">폴더째 등록</button><button class="sm" onclick="cartPicks()">선택 담기</button><button class="sm" onclick="const id=selected('items','품목');if(id)itemDetail(id)">상세</button><button class="sm" onclick="const id=selected('items','품목');if(id)togglePub(id)">고객 공개·숨김</button><button class="sm" onclick="toggleBest()">베스트 지정·해제</button><button class="sm" onclick="tailModal()">이름 끝 괄호 숫자 정리</button><button class="sm danger" onclick="delSelected('items')">삭제</button>`,
       sums:{qty:r=>r.reduce((a,x)=>a+x.qty,0),sales:r=>won(r.reduce((a,x)=>a+x.sales,0)),_p:r=>won(r.reduce((a,x)=>a+x.sales-x.soldCost,0))},
-      empty:DB.items.length?'조건에 맞는 품목이 없습니다.':'아직 품목이 없습니다. 직접 등록하거나, 수주를 입력하면 자동으로 등록돼요.'}));
+      empty:idle&&DB.items.length?`등록된 품목 <b>${DB.items.length.toLocaleString('ko-KR')}</b>개<br>브랜드나 품목명을 넣고 [조회]를 누르면 여기에 나와요. 조건 없이 [조회]를 누르면 전체가 나와요.`:DB.items.length?'조건에 맞는 품목이 없습니다.':'아직 품목이 없습니다. 직접 등록하거나, 수주를 입력하면 자동으로 등록돼요.'}));
   bindGrid('items');
 }
 function itemDetail(id){
@@ -273,5 +276,5 @@ function itemDetail(id){
 
 /* ---------- 검색 실행·초기화 ---------- */
 const SEARCH={orders:{get:()=>SO,reset:()=>{SO=SO_DEFAULT()}},customers:{get:()=>SC,reset:()=>{SC=SC_DEFAULT()}},items:{get:()=>SI,reset:()=>{SI=SI_DEFAULT()}}};
-function doSearch(id){readSearch(id,SEARCH[id].get());GRIDS[id]?.picks.clear();render()}
+function doSearch(id){const s=SEARCH[id].get();readSearch(id,s);s.asked=true;GRIDS[id]?.picks.clear();render()}
 function resetSearch(id){SEARCH[id].reset();GRIDS[id]?.picks.clear();render()}
