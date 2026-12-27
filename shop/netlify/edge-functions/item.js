@@ -1,5 +1,5 @@
 /* 상품 링크(/p/품목 번호, 여러 개면 /p/번호,번호). 카카오톡이 읽을 상품 이름과 사진을 알려주고, 사람이 열면 그 상품 창으로 보낸다.
-   고객에게 공개된 품목만 나오는 shop_catalog만 부른다. 주소와 키는 shop/site/app/config.js와 같아야 한다(공개용 키). */
+   고객에게 공개된 품목만 나오는 shop_list(설정 전이면 shop_catalog)만 부른다. 주소와 키는 shop/site/app/config.js와 같아야 한다(공개용 키). */
 const DB='https://yvfxoaloakxlehzuvzui.supabase.co',KEY='sb_publishable_G-EbqfEIw9XXqWjPhRVLGw_pMi6qQjE';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -8,7 +8,8 @@ export default async req=>{
   let ids=[],l=[],failed=false;
   try{ids=[...new Set(decodeURIComponent(url.pathname.slice(3)).split(',').filter(Boolean))].slice(0,20)}catch(e){}
   try{
-    const r=await fetch(`${DB}/rest/v1/rpc/shop_catalog`,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:'{}',signal:AbortSignal.timeout(4000)});
+    const call=fn=>fetch(`${DB}/rest/v1/rpc/${fn}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:'{}',signal:AbortSignal.timeout(4000)});
+    let r=await call('shop_list');if(r.status===404)r=await call('shop_catalog');
     if(!r.ok)throw 0;
     const {items}=await r.json();l=ids.map(id=>items.find(x=>x.id===id)).filter(Boolean);
   }catch(e){failed=true}

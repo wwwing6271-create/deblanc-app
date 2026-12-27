@@ -1,4 +1,4 @@
-/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql, 베스트는 setup/7_베스트_설정.sql, 공지는 setup/8_공지_설정.sql */
+/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql, 베스트는 setup/7_베스트_설정.sql, 공지는 setup/8_공지_설정.sql, 빠른 목록은 setup/9_빠른목록_설정.sql */
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,8 +11,10 @@ async function rpc(fn,args={}){
 const photo=p=>/^data:image\//.test(p)?p:`${CONFIG.SUPABASE_URL}/storage/v1/object/public/item-photos/${p.split('/').map(encodeURIComponent).join('/')}`;
 const small=p=>photo(p.replace(/_t\.jpg$/,'_s.jpg')); // 작은 사진이 함께 올라간 것만 작은 사진을 쓴다(관리 사이트 items.js와 같은 규칙)
 const mid=p=>photo(p.replace(/_2k_t\.jpg$/,'_2k_m.jpg')); // 목록과 상품 창에는 중간 사진, 확대할 때만 큰 사진
+const tiny=p=>photo(p.replace(/_2k_t\.jpg$/,'_2k_c.jpg')); // 목록 카드에는 카드 크기의 가벼운 사진. 아직 없는 품목은 아래 error에서 중간 사진으로 바꾼다
 const kind=c=>/지갑/.test(c)?'wallet':/신발|슈즈/.test(c)?'shoe':/액세서리|스카프|의류/.test(c)?'scarf':/백팩/.test(c)?'pack':'flap';
 const pic=(p,cat,alt='')=>p?`<img src="${esc(mid(p))}" data-full="${esc(photo(p))}" alt="${esc(alt)}" loading="lazy">`:art(kind(cat||''),'#bfae95');
+const cardPic=(p,cat,alt='')=>p?`<img src="${esc(tiny(p))}" data-mid="${esc(mid(p))}" data-full="${esc(photo(p))}" alt="${esc(alt)}" loading="lazy">`:pic(p,cat,alt);
 
 const ico=(d,x='')=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${x}<path d="${d}"/></svg>`;
 const LENS=ico('M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6','<circle cx="10.5" cy="10.5" r="7"/>');
@@ -53,20 +55,40 @@ const BI=brandIndex(DEFAULT_BRANDS); // '디올'로 찾아도 DIOR 제품이 나
 const F={q:'',cat:'전체',brand:'',sort:'new',page:1,key:''};
 const ROWS=10; // 한 쪽에 보이는 줄 수. 한 줄의 개수는 style.css의 --cols
 const cols=()=>+getComputedStyle($('#list')).getPropertyValue('--cols')||6;
+/* 목록에는 상품마다 대표 사진 하나만 받는다(나머지 사진은 상품을 열 때 photosOf가 받는다). 서버 설정(setup/9) 전이면 예전처럼 전부 받는다 */
+const getList=()=>rpc('shop_list').catch(e=>{if(e.message!=='404')throw e;return rpc('shop_catalog')});
+/* 지난번에 받은 목록을 이 브라우저에 두었다가 바로 보여주고, 그 사이 새 목록을 받아 바꾼다 */
+const KEEP='dbl_list';
+function keptList(){if(window.SHOP_MOCK)return null;try{const c=JSON.parse(localStorage.getItem(KEEP));return Array.isArray(c?.items)?c:null}catch(e){return null}}
+function setCatalog(c){
+  CAT=c;
+  $('#brand').innerHTML='<option value="">모든 브랜드</option>'+[...new Set(CAT.items.map(p=>p.brand).filter(Boolean))].sort().map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('');
+  $('#biz').textContent=CAT.biz;$('#biz').hidden=!CAT.biz;
+}
 async function loadCatalog(){
-  LOADERR=false;find();
+  LOADERR=false;
+  const kept=CAT?null:keptList();if(kept)setCatalog(kept);
+  find();
   // 베스트는 없어도 되는 자료라 3초까지만 기다리고, 서버 설정 전이거나 불러오지 못하면 보이지 않는다
   const best=Promise.race([rpc('shop_best'),new Promise((_,no)=>setTimeout(no,3000))]).catch(()=>[]);
-  try{CAT=await rpc('shop_catalog');BEST=await best;if(!Array.isArray(BEST))BEST=[]}catch(e){LOADERR=true}
-  if(CAT){
-    $('#brand').innerHTML='<option value="">모든 브랜드</option>'+[...new Set(CAT.items.map(p=>p.brand).filter(Boolean))].sort().map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('');
-    $('#biz').textContent=CAT.biz;$('#biz').hidden=!CAT.biz;
-  }
-  find();
+  let same=false;
+  try{
+    const c=await getList(),t=JSON.stringify(c);
+    same=!!kept&&t===JSON.stringify(kept);
+    if(!same){setCatalog(c);if(!window.SHOP_MOCK)try{localStorage.setItem(KEEP,t)}catch(e){try{localStorage.removeItem(KEEP)}catch(x){}}}
+  }catch(e){LOADERR=!CAT}
+  BEST=await best;if(!Array.isArray(BEST))BEST=[];
+  if(!same||BEST.length)find(); // 바뀐 것이 없으면 다시 그리지 않는다
+}
+const photoN=p=>p.n??p.photos.length;
+/* 상품의 사진 전부. 한 번 받으면 다시 받지 않는다 */
+async function photosOf(p){
+  if(photoN(p)>p.photos.length){const l=await rpc('shop_item',{p_id:p.id});if(Array.isArray(l)&&l.length)p.photos=l;p.n=p.photos.length}
+  return p.photos;
 }
 $('#sort').innerHTML='<option value="new">최근 등록순</option><option value="name">이름순</option>';
 $('#brand').innerHTML='<option value="">모든 브랜드</option>';
-const card=p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${pic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}<button class="add" data-add="${esc(p.id)}"></button></div>`;
+const card=p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${cardPic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}<button class="add" data-add="${esc(p.id)}"></button></div>`;
 const showBest=bestRoll({el:$('#best'),esc,ico,card});
 /* 쪽 번호: 10개씩 한 줄로 보인다. 10쪽에서 다음을 누르면 11~20이 나온다 */
 function pager(at,n){
@@ -107,18 +129,25 @@ function bannerGo(link){
   }
   find();$('#listTop').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 }
+/* 작은 사진 줄. 아직 못 받은 사진은 빈칸으로 자리를 잡아 두어 화면이 밀리지 않게 한다 */
+const thumbs=p=>Array.from({length:photoN(p)},(_,i)=>{const x=p.photos[i];return x?`<button data-ph="${i}" aria-pressed="${i===($('#dlg')._i||0)}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" data-full="${esc(photo(x))}" alt="" loading="lazy"></button>`:'<button disabled aria-hidden="true"></button>'}).join('');
 function detail(id){
   const p=CAT.items.find(x=>x.id===id);if(!p)return;
   // 링크(/p/품목 번호)를 함께 보내면 카카오톡이 상품 이름과 사진을 미리보기로 붙인다. 그 주소는 shop/netlify/edge-functions/item.js가 답한다
   const text=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 문의드려요.\n${CONFIG.SITE}/p/${encodeURIComponent(p.id)}`;
-  $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${p.photos.length>1?`<div class="thumbs">${p.photos.map((x,i)=>`<button data-ph="${i}" aria-pressed="${!i}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" data-full="${esc(photo(x))}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>
+  $('#dlg')._i=0;
+  $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${photoN(p)>1?`<div class="thumbs">${thumbs(p)}</div>`:''}</div>
   <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><div class="ph"><p class="big">가격 문의</p>${heartBtn(p)}</div>${p.desc?`<p>${esc(p.desc)}</p>`:''}
   ${p.category?`<dl><dt>분류</dt><dd>${esc(p.category)}</dd></dl>`:''}
   <div class="askbox"><p class="fine">${CAT.chat?'버튼을 누르면 아래 글이 복사돼요. 카카오톡 채팅방에 붙여넣어 보내주세요.':'아래 글을 복사해 주문하시던 채널로 보내주세요.'}</p><p class="asktx" id="askTx">${esc(text)}</p></div>
   <button class="btn" id="copy">${CAT.chat?'이 상품 문의하기':'문의 글 복사하기'}</button>
   <button class="btn line" data-add="${esc(p.id)}"></button>
   <button class="btn line" id="close">닫기</button></div></div>`;
-  $('#dlg')._p=p;$('#dlg')._i=0;hearts();bagMarks();$('#dlg').showModal();
+  $('#dlg')._p=p;hearts();bagMarks();$('#dlg').showModal();
+  if(photoN(p)>p.photos.length)photosOf(p).catch(()=>{}).then(()=>{ // 받지 못하면 빈칸을 걷고 대표 사진만 보인다. 다시 열면 다시 받는다
+    const t=$('#dlg .thumbs');if($('#dlg')._p!==p||!t)return;
+    if(p.photos.length>1)t.innerHTML=thumbs(p);else t.remove();
+  });
 }
 /* 문의 글을 복사한다. 인스타그램 같은 앱 안의 브라우저는 새 복사 기능이 막혀 있을 수 있어 예전 방식을 먼저 쓴다 */
 async function copyText(t){
@@ -171,7 +200,7 @@ function bagMarks(){ // 담기 버튼과 아래쪽 줄을 지금 담은 상품�
 function bagDraw(){
   const l=found(SENT||BAG);
   $('#bag').innerHTML=`<h2 id="bgName">${SENT?'문의한 상품':'문의할 상품'} <span class="num">${l.length}</span>개</h2>
-  ${l.length?`<ul>${l.map(p=>`<li><button class="bi" data-item="${esc(p.id)}">${pic(p.photos[0],p.category)}<span><small>${esc(p.brand)}</small><b>${esc(p.name)}</b></span></button>${SENT?'':`<button class="zb" data-out="${esc(p.id)}" aria-label="${esc(p.name)} 빼기">${ico('M6 6l12 12M18 6L6 18')}</button>`}</li>`).join('')}</ul>`:'<p class="fine">담은 상품이 없어요. 상품 사진의 + 버튼을 눌러 담아 주세요.</p>'}
+  ${l.length?`<ul>${l.map(p=>`<li><button class="bi" data-item="${esc(p.id)}">${cardPic(p.photos[0],p.category)}<span><small>${esc(p.brand)}</small><b>${esc(p.name)}</b></span></button>${SENT?'':`<button class="zb" data-out="${esc(p.id)}" aria-label="${esc(p.name)} 빼기">${ico('M6 6l12 12M18 6L6 18')}</button>`}</li>`).join('')}</ul>`:'<p class="fine">담은 상품이 없어요. 상품 사진의 + 버튼을 눌러 담아 주세요.</p>'}
   ${SENT&&l.length<SENT.length?`<p class="fine">지금은 볼 수 없는 상품 ${SENT.length-l.length}개는 빠졌어요.</p>`:''}
   ${!SENT&&l.length?`<button class="btn" id="bagAsk">${l.length>1?`${l.length}개 한 번에 문의하기`:'문의하기'}</button>`:''}
   <div class="two">${!SENT&&l.length?'<button class="btn line" id="bagClear">모두 빼기</button>':''}<button class="btn line" id="bagClose">${SENT?'닫기':'더 둘러보기'}</button></div>`;
@@ -195,8 +224,8 @@ function pick(i){ // 상세 화면의 큰 사진을 i번째로 바꾼다
   document.querySelectorAll('[data-ph]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.ph===i));
 }
 
-/* 중간·작은 사진 파일이 없으면(백업에서 되살린 경우 등) 큰 사진으로 바꿔 보여준다 */
-addEventListener('error',e=>{const i=e.target;if(i instanceof HTMLImageElement&&i.dataset.full&&i.src!==i.dataset.full)i.src=i.dataset.full},true);
+/* 카드 사진이 아직 없으면 중간 사진으로, 중간·작은 사진 파일도 없으면(백업에서 되살린 경우 등) 큰 사진으로 바꿔 보여준다 */
+addEventListener('error',e=>{const i=e.target;if(!(i instanceof HTMLImageElement))return;const m=i.dataset.mid;delete i.dataset.mid;if(m&&i.src!==m)i.src=m;else if(i.dataset.full&&i.src!==i.dataset.full)i.src=i.dataset.full},true);
 
 /* ---------- 사진 크게 보기 ---------- */
 const Z={p:null,i:0,on:false,moved:false}; // on: 한 번 더 확대한 상태

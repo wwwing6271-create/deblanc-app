@@ -17,11 +17,11 @@ async function shrinkPhoto(f,max){
   const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);b.close();
   return c; // 새로 그리면서 촬영 위치 같은 사진 속 정보도 함께 빠진다
 }
-/* 사진 한 장을 세 크기로 줄여서 올린다. 품목에는 큰 사진 경로만 저장한다.
-   큰 사진(_2k_t.jpg, 확대해서 볼 때) · 중간 사진(_2k_m.jpg, 고객용 목록과 상품 창) · 작은 사진(_2k_s.jpg)
+/* 사진 한 장을 네 크기로 줄여서 올린다. 품목에는 큰 사진 경로만 저장한다.
+   큰 사진(_2k_t.jpg, 확대해서 볼 때) · 중간 사진(_2k_m.jpg, 고객용 목록과 상품 창) · 작은 사진(_2k_s.jpg) · 카드 사진(_2k_c.jpg, 고객용 목록)
    결과: {path} 올림 / {bad} 열 수 없는 사진 / {error} 올리기 실패 */
 const NO_RIGHT=/jwt|unauthorized|row-level|security policy/i; // 로그인이 풀린 경우라 다시 해도 소용없다
-const PHOTO_BIG=2000,PHOTO_MID=1200,PHOTO_SMALL=240;
+const PHOTO_BIG=2000,PHOTO_MID=1200,PHOTO_SMALL=240,PHOTO_CARD=560;
 /* 보관함은 한 장에 2MB까지라, 무늬가 복잡해서 넘는 사진만 화질을 조금씩 낮춘다 */
 async function photoBlob(c,q){let b;for(const k of[1,.92,.82,.7,.5]){b=await new Promise(r=>c.toBlob(r,'image/jpeg',q*k));if(!b)throw new Error('사진을 줄이지 못했어요');if(b.size<2e6)break}return b}
 /* 답이 오지 않는 일을 끝없이 기다리지 않는다 */
@@ -29,7 +29,7 @@ const within=(p,ms,msg)=>{let t;return Promise.race([p,new Promise((_,no)=>t=set
 const PHOTO_WAIT={read:60000,send:120000,again:[1000,4000,15000]}; // again: 올리기에 실패했을 때 다시 해 보기까지 쉬는 시간
 async function putPhoto(id,f){try{return await putPhotoNow(id,f)}catch(e){return{error:e.message}}}
 async function putPhotoNow(id,f){
-  let big,mid,small;try{big=await within(shrinkPhoto(f,PHOTO_BIG),PHOTO_WAIT.read,'PC에서 사진 파일을 읽지 못했어요');if(!PREVIEW){mid=await shrinkPhoto(big,PHOTO_MID);small=await shrinkPhoto(mid,PHOTO_SMALL)}}catch(e){if(e.late)throw e;return{bad:true}}
+  let big,mid,small,card;try{big=await within(shrinkPhoto(f,PHOTO_BIG),PHOTO_WAIT.read,'PC에서 사진 파일을 읽지 못했어요');if(!PREVIEW){mid=await shrinkPhoto(big,PHOTO_MID);small=await shrinkPhoto(mid,PHOTO_SMALL);card=await shrinkPhoto(mid,PHOTO_CARD)}}catch(e){if(e.late)throw e;return{bad:true}}
   if(PREVIEW)return{path:big.toDataURL('image/jpeg',.85)};
   const base=`${id}/${uid()}_2k`;
   const up=async(c,path,q)=>{
@@ -41,7 +41,7 @@ async function putPhotoNow(id,f){
       await new Promise(r=>setTimeout(r,PHOTO_WAIT.again[n])); // 잠깐 끊긴 것일 수 있어 다시
     }
   };
-  const errs=await Promise.all([up(big,base+'_t.jpg',.85),up(mid,base+'_m.jpg',.85),up(small,base+'_s.jpg',.75)]),error=errs.find(Boolean);
+  const errs=await Promise.all([up(big,base+'_t.jpg',.85),up(mid,base+'_m.jpg',.85),up(small,base+'_s.jpg',.75),up(card,base+'_c.jpg',.8)]),error=errs.find(Boolean);
   return error?{error}:{path:base+'_t.jpg'};
 }
 /* 여러 장을 4장씩 동시에 올리고 고른 순서대로 결과를 돌려준다. 하나라도 올리기에 실패하면 새로 시작하지 않는다.

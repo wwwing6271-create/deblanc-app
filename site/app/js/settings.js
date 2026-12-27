@@ -17,6 +17,9 @@ function renderSettings(){
    <p class="small muted" style="margin-top:0">가격은 '가격 문의'로 표시돼요. 카카오톡 오픈채팅방 주소를 넣으면 고객이 상품 화면에서 '이 상품 문의하기'를 눌렀을 때 상품 이름과 링크가 든 글이 복사되고 채팅방이 열려요. 비워 두면 글을 복사하는 버튼만 나와요.</p>
    <div class="grid2"><label class="f">오픈채팅방 주소<input id="shChat" type="url" value="${esc(s.shop.chat)}" placeholder="https://open.kakao.com/o/..." onchange="saveShop()"></label>
    <label class="f">사업자 정보 (사이트 맨 아래에 표시)<input id="shBiz" value="${esc(s.shop.biz)}" placeholder="상호, 대표자, 사업자등록번호, 연락처" onchange="saveShop()"></label></div></div>
+  <div class="card"><h3>고객용 목록 사진 가볍게 하기</h3>
+   <p class="small muted" style="margin-top:0">지금까지 올린 상품의 대표 사진으로 목록에 쓸 작은 사진을 만들어요. 원래 사진은 그대로예요. 한 번만 하면 되고, 새로 올리는 사진은 자동으로 만들어져요. 끝날 때까지 이 창을 열어 두세요. 중간에 닫아도 다시 누르면 이어서 해요.</p>
+   <div class="row"><button id="cardGo" onclick="makeCards()"></button><span id="cardMsg" class="small" role="status"></span></div></div>
   <div class="card"><h3>품목 자동 등록</h3>
    <label class="row"><input type="checkbox" ${s.autoRegister?'checked':''} onchange="DB.settings.autoRegister=this.checked;save()"> 수주 입력 때 처음 보는 품목은 품목 목록에 자동으로 등록</label></div>
   <div class="card"><h3>배송상태 자동 불러오기 (선택)</h3>
@@ -31,6 +34,31 @@ function renderSettings(){
   <div class="card"><h3>처음 써보기</h3>
    <div class="row"><button onclick="loadSample()">예시 데이터 넣어보기</button>${sampleCount().total?`<button onclick="clearSample()">예시 데이터만 지우기 (${sampleCount().total}건)</button>`:''}</div>
    <div class="hint">예시 데이터는 2년치 고객·품목·수주(약 230건)예요. 직접 입력한 자료와 섞여 있어도 '예시 데이터만 지우기'를 누르면 예시만 깨끗이 지워져요.</div></div>`;
+  cardShow();
+}
+/* 예전에 올린 대표 사진의 카드 사진(_2k_c.jpg)을 만든다. 이미 있으면 건너뛰므로 여러 번 눌러도 된다 */
+const CARDS={on:false,stop:false,n:0,all:0,bad:0,msg:''};
+function cardShow(){const b=$('#cardGo');if(!b)return;b.textContent=CARDS.on?'멈추기':'시작';$('#cardMsg').textContent=CARDS.on?`${CARDS.n.toLocaleString('ko-KR')} / ${CARDS.all.toLocaleString('ko-KR')} 확인했어요`:CARDS.msg}
+async function makeCard(p){
+  const to=p.replace(/_t\.jpg$/,'_c.jpg');
+  if((await netFetch(photoUrl(to),{method:'HEAD',cache:'no-store'})).ok)return;
+  let r=await netFetch(photoUrl(p.replace(/_t\.jpg$/,'_m.jpg')));if(!r.ok)r=await netFetch(photoUrl(p));if(!r.ok)throw new Error('사진을 받지 못했어요');
+  const{error}=await SB.storage.from('item-photos').upload(to,await photoBlob(await shrinkPhoto(await r.blob(),PHOTO_CARD),.8),{contentType:'image/jpeg',cacheControl:'31536000'});
+  if(error&&!/exists/i.test(error.message))throw error;
+}
+async function makeCards(){
+  if(CARDS.on){CARDS.stop=true;return}
+  if(PREVIEW){toast('미리보기에서는 만들지 않아요');return}
+  const l=DB.items.filter(i=>i.deleted!=='Y').map(i=>i.photos?.[0]).filter(p=>/_2k_t\.jpg$/.test(p||''));
+  Object.assign(CARDS,{on:true,stop:false,n:0,all:l.length,bad:0,msg:''});cardShow();
+  let next=0,login=false;
+  await Promise.all([1,2,3,4].map(async()=>{while(next<l.length&&!CARDS.stop){
+    try{await makeCard(l[next++])}catch(e){CARDS.bad++;if(NO_RIGHT.test(e.message)){login=true;CARDS.stop=true}}
+    CARDS.n++;cardShow();
+  }}));
+  CARDS.on=false;
+  CARDS.msg=login?'로그인이 풀렸어요. 다시 로그인하고 눌러 주세요.':CARDS.stop?'멈췄어요. 다시 누르면 이어서 해요.':CARDS.bad?`${CARDS.bad}장은 만들지 못했어요. 다시 누르면 그 사진만 해요.`:`모두 끝났어요 (${l.length.toLocaleString('ko-KR')}장).`;
+  cardShow();
 }
 function saveShop(){const v=$('#shChat').value.trim();if(v&&!/^https:\/\/open\.kakao\.com\/\S+$/.test(v)){alert('오픈채팅방 주소는 https://open.kakao.com/ 으로 시작해야 해요');return}
   DB.settings.shop.chat=v;DB.settings.shop.biz=$('#shBiz').value.trim();save();toast('저장했어요')}
