@@ -1,7 +1,7 @@
-/* 베스트 제품: 관리 사이트에서 '베스트'로 지정한 제품을 목록 위에서 한 칸씩 옆으로 굴린다. 끝까지 가면 처음 제품이 이어진다.
+/* 한 줄로 넘어가는 제품: 베스트(관리 사이트에서 지정)와 첫 화면의 새로 들어온 제품을 한 칸씩 옆으로 굴린다. name은 읽어 주는 이름, head는 제목 부분의 HTML. 끝까지 가면 처음 제품이 이어진다.
    한 화면에 보이는 개수는 style.css의 --n이 정하고, 그보다 많을 때만 넘긴다. */
 const BEST_SEC=3; // 한 칸 넘기고 쉬는 시간(초)
-function bestRoll({el,esc,ico,card}){
+function bestRoll({el,ico,card,name,head}){
   const calm=matchMedia('(prefers-reduced-motion:reduce)');
   let n=0,key='',off=calm.matches,hold=false,seen=false,busy=false,timer=0,at=0,track=null,drag=null,moved=false;
   const step=()=>track.children.length>1?track.children[1].offsetLeft-track.children[0].offsetLeft:0;
@@ -34,7 +34,7 @@ function bestRoll({el,esc,ico,card}){
     shift(0);clear();settle();run();
   }
   function run(){clearTimeout(timer);if(rolls()&&!off&&!hold&&seen)timer=setTimeout(()=>document.hidden||drag||document.querySelector('dialog[open]')?run():go(1),BEST_SEC*1000)}
-  function mark(){const b=el.querySelector('.stop');b.setAttribute('aria-label',off?'베스트 자동 넘김 켜기':'베스트 자동 넘김 멈추기');b.innerHTML=ico(off?'M8 5l11 7-11 7z':'M8 5v14M16 5v14')}
+  function mark(){const b=el.querySelector('.stop');b.setAttribute('aria-label',off?`${name} 자동 넘김 켜기`:`${name} 자동 넘김 멈추기`);b.innerHTML=ico(off?'M8 5l11 7-11 7z':'M8 5v14M16 5v14')}
 
   el.addEventListener('click',e=>{
     if(moved){moved=false;e.preventDefault();e.stopPropagation();return} // 끌어서 넘긴 것은 누른 것으로 치지 않는다
@@ -72,7 +72,7 @@ function bestRoll({el,esc,ico,card}){
     clearTimeout(timer);n=items.length;at=0;busy=false;drag=null;el.hidden=!n;
     if(!n){track=null;el.innerHTML='';return}
     el.classList.remove('still');
-    el.innerHTML=`<div class="bt-hd"><h2>${of?`<span>${esc(of)}</span> `:''}베스트</h2><p>DEBLANC이 고른 제품이에요.</p><div class="bt-nav"><div class="bt-bar"><i></i></div><button data-roll="-1" aria-label="이전 베스트 제품">${ico('M15 4l-8 8 8 8')}</button><button data-roll="1" aria-label="다음 베스트 제품">${ico('M9 4l8 8-8 8')}</button><button class="stop"></button></div></div>
+    el.innerHTML=`<div class="bt-hd">${head(of)}<div class="bt-nav"><div class="bt-bar"><i></i></div><button data-roll="-1" aria-label="${name} 이전 제품">${ico('M15 4l-8 8 8 8')}</button><button data-roll="1" aria-label="${name} 다음 제품">${ico('M9 4l8 8-8 8')}</button><button class="stop"></button></div></div>
     <div class="bt-view"><div class="bt-track">${items.map(card).join('')}</div></div>`;
     track=el.querySelector('.bt-track');mark();settle();run();
   };

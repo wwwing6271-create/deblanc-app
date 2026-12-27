@@ -52,7 +52,7 @@ function say(t){const el=$('#say');el.textContent=t;el.hidden=false;el.hidePopov
 /* ---------- 물품 찾기 ---------- */
 let CAT=null,LOADERR=false,BEST=[]; // BEST: 베스트로 지정한 품목 번호(보여줄 순서)
 const BI=brandIndex(DEFAULT_BRANDS); // '디올'로 찾아도 DIOR 제품이 나오게
-const F={q:'',cat:'전체',brand:'',sort:'new',page:1,key:''};
+const F={q:'',cat:'전체',brand:'',sort:'new',page:1,key:'',all:false}; // all: 첫 화면(베스트와 새 제품만) 대신 전체 목록을 보는 중
 const ROWS=10; // 한 쪽에 보이는 줄 수. 한 줄의 개수는 style.css의 --cols
 const cols=()=>+getComputedStyle($('#list')).getPropertyValue('--cols')||6;
 /* 목록에는 상품마다 대표 사진 하나만 받는다(나머지 사진은 상품을 열 때 photosOf가 받는다). 서버 설정(setup/9) 전이면 예전처럼 전부 받는다 */
@@ -89,7 +89,8 @@ async function photosOf(p){
 $('#sort').innerHTML='<option value="new">최근 등록순</option><option value="name">이름순</option>';
 $('#brand').innerHTML='<option value="">모든 브랜드</option>';
 const card=p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${cardPic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}<button class="add" data-add="${esc(p.id)}"></button></div>`;
-const showBest=bestRoll({el:$('#best'),esc,ico,card});
+const showBest=bestRoll({el:$('#best'),ico,card,name:'베스트',head:of=>`<h2>${of?`<span>${esc(of)}</span> `:''}베스트</h2><p>DEBLANC이 고른 제품이에요.</p>`});
+const showFresh=bestRoll({el:$('#fresh'),ico,card,name:'새로 들어온 제품',head:of=>`<h2>${of?`<span>${esc(of)}</span> `:''}새로 들어온 제품</h2><p>${of?'최근에 올린 순서예요.':'브랜드마다 최근 제품을 골고루 모았어요.'}</p>${of?`<button class="more" data-br="${esc(of)}">${num(CAT.items.filter(p=>p.brand===of).length)}개 모두 보기</button>`:''}`});
 /* 쪽 번호: 10개씩 한 줄로 보인다. 10쪽에서 다음을 누르면 11~20이 나온다 */
 function pager(at,n){
   if(n<2)return'';
@@ -97,12 +98,47 @@ function pager(at,n){
   const go=(p,t,label)=>`<button data-page="${p}" aria-label="${label}" ${p<1||p>n?'disabled':''}>${t}</button>`;
   return`<nav class="pages" aria-label="제품 목록 쪽">${go(at-1,ico('M15 4l-8 8 8 8'),'이전 쪽')}<div style="--k:${size}">${Array.from({length:size},(_,i)=>from+i).map(p=>`<button data-page="${p}" aria-label="${p}쪽" ${p===at?'aria-current="page"':''}>${p}</button>`).join('')}</div>${go(at+1,ico('M9 4l8 8-8 8'),'다음 쪽')}</nav>`;
 }
+/* ---------- 첫 화면 ----------
+   아무 조건 없이 들어오면 베스트 한 줄과 새로 들어온 제품 한 줄만 보이고, 나머지는 검색으로 찾게 안내한다. */
+const FRESH_N=20,BRAND_N=10; // 새 제품 수, 접었을 때 보이는 브랜드 수
+let ALLBR=false,FRESH=''; // FRESH: 새 제품 줄에서 고른 브랜드(빈 글자면 여러 브랜드)
+const isHome=()=>!!CAT?.items.length&&!F.all&&!F.q.trim()&&F.cat==='전체'&&!F.brand&&F.sort==='new'&&F.page===1;
+const num=n=>n.toLocaleString('ko-KR');
+/* 브랜드마다 가장 최근 제품을 하나씩, 한 바퀴 돌면 그다음 제품을 하나씩 고른다. 한 브랜드를 많이 올린 날에도 골고루 보인다 */
+function freshMix(n){
+  const m=new Map();CAT.items.forEach(p=>{const k=p.brand||'';m.has(k)?m.get(k).push(p):m.set(k,[p])});
+  const out=[],q=[...m.values()];
+  for(let i=0;out.length<n&&q.some(l=>l[i]);i++)for(const l of q)if(l[i]&&out.length<n)out.push(l[i]);
+  return out;
+}
+function drawFresh(){
+  const m=new Map();CAT.items.forEach(p=>{if(p.brand)m.set(p.brand,(m.get(p.brand)||0)+1)});
+  if(!m.has(FRESH))FRESH='';
+  const l=[...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(x=>x[0]),show=ALLBR?l:l.filter((b,i)=>i<BRAND_N||b===FRESH);
+  $('#brs').hidden=l.length<2;
+  $('#brs').innerHTML=['',...show].map(b=>`<button data-fresh="${esc(b)}" aria-pressed="${b===FRESH}">${b?esc(b):'여러 브랜드'}</button>`).join('')+(l.length>BRAND_N?`<button class="all" id="brAll" aria-expanded="${ALLBR}">${ALLBR?'접기':`브랜드 ${l.length}개 모두 보기`}</button>`:'');
+  showFresh(FRESH?CAT.items.filter(p=>p.brand===FRESH).slice(0,FRESH_N):freshMix(FRESH_N),FRESH);
+  hearts();bagMarks();
+}
+function drawHome(){
+  const n=num(CAT.items.length);
+  $('#guide').innerHTML=`지금 <b>${n}개</b> 제품이 있어요. 이 화면에는 베스트와 새 제품만 보이니, 다른 제품은 검색해 주세요.`;
+  showBest(CAT.items.filter(p=>BEST.includes(p.id)).sort((a,b)=>BEST.indexOf(a.id)-BEST.indexOf(b.id)),'');
+  $('#count').textContent='';
+  $('#list').innerHTML=`<div class="rest"><h2>여기 보이는 제품이 전부가 아니에요</h2><p>모두 ${n}개가 있어요. 브랜드나 제품 이름으로 찾으면 바로 보여드려요.</p><div><button class="btn" id="goFind">제품 검색하기</button><button class="btn line" id="goAll">전체 제품 보기</button></div></div>`;
+  F.size=cols()*ROWS;drawFresh();
+}
+const toHome=()=>Object.assign(F,{q:'',cat:'전체',brand:'',sort:'new',page:1,all:false});
 function find(){
   if(!F.q.trim())document.body.classList.remove('below');
-  if(!CAT){showBest([],'');$('#count').textContent='';$('#list').innerHTML=`<div class="none"><p>${LOADERR?'제품을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'제품을 불러오는 중이에요.'}</p>${LOADERR?'<button class="btn line" id="reload">다시 불러오기</button>':''}</div>`;return}
+  if(!CAT){showBest([],'');showFresh([],'');$('#count').textContent='';$('#list').innerHTML=`<div class="none"><p>${LOADERR?'제품을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'제품을 불러오는 중이에요.'}</p>${LOADERR?'<button class="btn line" id="reload">다시 불러오기</button>':''}</div>`;return}
+  const home=isHome();$('#vFind').classList.toggle('home',home);
+  $('#listTop').textContent=home?'어떤 제품을 찾으세요?':'제품';$('#guide').hidden=!home;if(!home){$('#brs').hidden=true;showFresh([],'')}
+  $('#q').placeholder=home?'브랜드나 제품 이름 (예: 샤넬, 토트백)':'목록에서 찾기';
   const cats=['전체',...new Set(CAT.items.map(p=>p.category).filter(Boolean))];
-  $('#cats').innerHTML=cats.map(c=>`<button data-cat="${esc(c)}" aria-pressed="${c===F.cat}">${esc(c)}</button>`).join('');
+  $('#cats').innerHTML=cats.map(c=>`<button data-cat="${esc(c)}" aria-pressed="${!home&&c===F.cat}">${esc(c)}</button>`).join('');
   $('#brand').value=F.brand;$('#sort').value=F.sort;if($('#q').value!==F.q)$('#q').value=F.q;
+  if(home)return drawHome();
   const w=F.q.toLowerCase().split(/\s+/).filter(Boolean);
   const l=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${brandText(p.brand,BI)} ${p.name} ${p.category} ${p.desc}`.toLowerCase().includes(x)));
   if(F.sort==='name')l.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
@@ -113,7 +149,7 @@ function find(){
   const best=F.page>1?[]:l.filter(p=>BEST.includes(p.id)&&w.every(x=>brandText(p.brand,BI).toLowerCase().includes(x))).sort((a,b)=>BEST.indexOf(a.id)-BEST.indexOf(b.id));
   const one=F.brand||(w.length&&new Set(best.map(p=>p.brand)).size===1?best[0].brand:'');
   showBest(best,one||(F.cat==='전체'?'':F.cat));
-  $('#count').textContent=CAT.items.length?`제품 ${l.length.toLocaleString('ko-KR')}개${n>1?` 중 ${((F.page-1)*size+1).toLocaleString('ko-KR')}~${Math.min(l.length,F.page*size).toLocaleString('ko-KR')}번째`:''}`:'';
+  $('#count').innerHTML=CAT.items.length?`<button class="back" id="goHome">처음 화면</button>제품 ${l.length.toLocaleString('ko-KR')}개${n>1?` 중 ${((F.page-1)*size+1).toLocaleString('ko-KR')}~${Math.min(l.length,F.page*size).toLocaleString('ko-KR')}번째`:''}`:'';
   $('#list').innerHTML=l.length?`<div class="grid">${l.slice((F.page-1)*size,F.page*size).map(card).join('')}</div>${pager(F.page,n)}`
     :CAT.items.length?`<div class="none"><p>조건에 맞는 제품이 없어요. 찾으시는 제품을 알려주시면 확인해 드릴게요.</p><button class="btn line" id="reset">검색 조건 지우기</button></div>`
     :'<div class="none"><p>제품을 준비하고 있어요. 곧 이곳에서 보실 수 있어요.</p></div>';
@@ -121,6 +157,7 @@ function find(){
 }
 /* 배너의 버튼: 제품 목록, 분류, 브랜드로 옮겨 간다. 내 주문 조회는 링크가 그대로 처리한다 */
 function bannerGo(link){
+  F.all=true;
   const[k,v]=[link.split(':')[0],link.slice(link.indexOf(':')+1)];
   if(k==='cat')Object.assign(F,{q:'',cat:v,brand:''});else if(k==='brand')Object.assign(F,{q:'',cat:'전체',brand:v});
   if(CAT){ // 그 사이 없어진 분류나 브랜드면 전체를 보인다
@@ -366,8 +403,8 @@ function toList(){
 }
 /* 화면 폭이 바뀌어 한 줄의 개수가 달라지면, 보던 제품이 있는 쪽으로 다시 나눈다 */
 addEventListener('resize',()=>{const s=cols()*ROWS;if(CAT&&F.size&&s!==F.size){F.page=Math.floor((F.page-1)*F.size/s)+1;find()}});
-$('#brand').addEventListener('change',e=>{F.brand=e.target.value;find();toList()});
-$('#sort').addEventListener('change',e=>{F.sort=e.target.value;find();toList()});
+$('#brand').addEventListener('change',e=>{F.brand=e.target.value;F.all=true;find();toList()});
+$('#sort').addEventListener('change',e=>{F.sort=e.target.value;F.all=true;find();toList()});
 document.addEventListener('click',e=>{
   if(e.target===$('#dlg'))return $('#dlg').close();
   if(e.target===$('#bag'))return $('#bag').close();
@@ -377,7 +414,13 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#zv')){if(Z.moved)Z.moved=false;else if(e.target.id==='zi')zoomToggle(e.clientX,e.clientY);else $('#zoom').close();return}
   if(e.target.matches('#big img'))return zoomOpen();
   const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
-  if(d.cat!=null){F.cat=d.cat;find();toList();[...document.querySelectorAll('[data-cat]')].find(x=>x.dataset.cat===d.cat)?.focus({preventScroll:true})}
+  if(b.getAttribute('href')==='#find'){toHome();find();scrollTo(0,0)}
+  else if(d.fresh!=null){FRESH=d.fresh;drawFresh();[...document.querySelectorAll('[data-fresh]')].find(x=>x.dataset.fresh===FRESH)?.focus({preventScroll:true})}
+  else if(d.br!=null||b.id==='goAll'){F.brand=d.br||'';F.all=true;find();$('#listTop').scrollIntoView()}
+  else if(b.id==='brAll'){ALLBR=!ALLBR;drawFresh();$('#brAll').focus({preventScroll:true})}
+  else if(b.id==='goHome'){toHome();find();$('#listTop').scrollIntoView()}
+  else if(b.id==='goFind'){$('#listTop').scrollIntoView();$('#q').focus({preventScroll:true})}
+  else if(d.cat!=null){F.cat=d.cat;F.all=true;find();toList();[...document.querySelectorAll('[data-cat]')].find(x=>x.dataset.cat===d.cat)?.focus({preventScroll:true})}
   else if(d.page!=null){F.page=+d.page;find();toList();$('.pages [aria-current]')?.focus({preventScroll:true})}
   else if(d.item!=null)detail(d.item);
   else if(d.like!=null)like(d.like);
