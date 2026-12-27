@@ -227,7 +227,7 @@ const SI_FIELDS=()=>[
   DEL_FIELD
 ];
 function itemStats(id){const st={qty:0,sales:0,cost:0,orders:0,last:''};DB.orders.filter(o=>!isCancel(o)).forEach(o=>{let hit=false;o.lines.forEach(l=>{if(l.itemId!==id)return;hit=true;st.qty+=num(l.qty);st.sales+=lineSales(l);st.cost+=lineCost(l)});if(hit){st.orders++;if(o.date>st.last)st.last=o.date}});return st}
-/* 품목이 많으면 전체 목록이 무거워서, 처음에는 표를 비워 두고 [조회]를 눌렀을 때만(s.asked) 찾는다. [초기화]를 누르면 다시 비운다. */
+/* 품목이 많으면 전체 목록이 무거워서, 처음에는 표를 비워 두고 [조회]를 눌렀을 때만(s.asked) 찾는다. [초기화]를 누르거나 다른 화면에 다녀오면 다시 비운다. */
 function renderItems(){
   const s=SI,bi=brandIndex(codeList('brand')),idle=!s.asked;
   if(!idle)loadLikes();

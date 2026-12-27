@@ -19,7 +19,14 @@ function renderShopLink(){
   const u=PREVIEW?'../고객용사이트_미리보기/index.html':SHOP_URL;
   $('#shopLink').innerHTML=u?`<a class="shop-link" href="${esc(u)}" target="_blank" rel="noopener" title="새 창에서 열기">고객용 사이트<span class="go" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.5 8.5l7-7M3 1.5h5.5V7"/></svg></span></a>`:'<span class="shop-link off">고객용 사이트 준비 중</span>';
 }
-function go(t){TAB=t;location.hash=t;renderNav();render()}
+/* 다른 화면으로 옮기면 모든 화면의 검색조건·조회 결과·정렬·선택·보기를 처음 상태로 되돌린다. 담은 품목(cart.js)만 남는다.
+   같은 화면을 다시 그릴 때(저장, 자동 새로고침)는 보던 조건을 지킨다. */
+function resetScreens(){
+  Object.entries(SEARCH).forEach(([id,s])=>{s.reset();delete GRIDS[id]});
+  DS=null;DS=DS_DEFAULT();delete GRIDS.dashItems; // DS를 비워야 보고 있던 보기도 첫 보기로 돌아간다
+  EWSF='risk';SF='all';CODE_TAB='status';
+}
+function go(t){if(t!==TAB){resetScreens();scrollTo(0,0)}TAB=t;location.hash=t;renderNav();render()}
 function renderBackupNote(){
   const lb=DB.settings.lastBackup;const el=$('#backupNote');
   if(!DB.orders.length&&!DB.customers.length){el.textContent='';return}
