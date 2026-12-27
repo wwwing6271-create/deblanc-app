@@ -23,13 +23,59 @@ function jvPseudo(text){ // 질문 속 고객 이름·SNS 아이디를 번호로
 const jvReal=text=>String(text??'').replace(/\bC\d{3}\b/g,k=>{const n=JV.map?.toName[k];return n?`${n}(${k})`:k});
 const jvName=text=>String(text??'').replace(/\bC\d{3}\b/g,k=>JV.map?.toName[k]||k);
 
-/* ---------- AI에 보낼 자료 ---------- */
+/* ---------- AI에 보낼 자료 ----------
+   서버는 한 번에 40만 자까지만 받는다. 품목이 수천 개가 되어도 넘지 않도록
+   품목은 전체 집계와 질문에 맞는 것만 보내고, 그래도 크면 긴 목록부터 줄인다. */
+const JV_MAX=300000,JV_ITEMS=400;
+/* 질문에 나온 낱말. '샤넬은'처럼 조사가 붙은 말은 뒤 글자를 뗀 꼴도 함께 찾는다 */
+function jvWords(text){
+  const out=(nfc(text||'').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[]).map(w=>{const f=[w];for(let n=1;n<=2&&w.length-n>=2&&/[가-힣]$/.test(f[n-1]);n++)f.push(w.slice(0,-n));return f});
+  return[...new Map(out.map(f=>[f[0],f])).values()].slice(0,40);
+}
+/* 질문(과 바로 앞 질문들)에 맞는 품목부터 늘어놓는다. 드문 낱말이 맞을수록 앞에 온다 */
+function jvItemsFor(items){
+  const bi=brandIndex(codeList('brand')),asked=JV.msgs.filter(m=>m.role==='user').slice(-3).reverse();
+  const rows=items.map(i=>{const t=[brandText(i.brand,bi),i.name,i.category,i.supplier].map(x=>nfc(x||'')).join(' ').toLowerCase();return{i,t:t+' '+t.replace(/\s/g,''),s:0,now:false}});
+  asked.forEach((m,back)=>jvWords(m.text).forEach(forms=>{
+    for(const f of forms){const hit=rows.filter(r=>r.t.includes(f));if(!hit.length)continue;
+      const w=Math.log(1+rows.length/hit.length)/(1+back*2);hit.forEach(r=>{r.s+=w;if(!back)r.now=true});break}
+  }));
+  const sold=new Set(DB.orders.flatMap(o=>o.lines.map(itemLabel)));
+  rows.sort((a,b)=>b.s-a.s||sold.has(itemLabel(b.i))-sold.has(itemLabel(a.i))||num(b.i.cost)-num(a.i.cost));
+  return{list:rows.map(r=>r.i),found:rows.filter(r=>r.now).length};
+}
+/* 품목 전체를 빠짐없이 센 표 */
+function jvItemStats(items){
+  const group=key=>{const m=new Map();items.forEach(i=>{const k=JSON.stringify(key(i));m.has(k)?m.get(k).push(num(i.cost)):m.set(k,[num(i.cost)])});
+    return[...m].sort((a,b)=>b[1].length-a[1].length).slice(0,300).map(([k,c])=>{const p=c.filter(x=>x>0);return[...JSON.parse(k),c.length,p.length,p.length?Math.round(p.reduce((s,x)=>s+x,0)/p.length):0]})};
+  return{
+    품목_전체개수:items.length,
+    품목_브랜드분류별_열:['브랜드','분류','품목수','원가입력된수','평균원가'],품목_브랜드분류별:group(i=>[i.brand||'',i.category||'']),
+    품목_공급처별_열:['공급처','품목수','원가입력된수','평균원가'],품목_공급처별:group(i=>[i.supplier||'']),
+    품목_원가상위_열:['브랜드','품목명','기본원가'],품목_원가상위:items.filter(i=>num(i.cost)>0).sort((a,b)=>num(b.cost)-num(a.cost)).slice(0,20).map(i=>[i.brand||'',i.name,Math.round(num(i.cost))])
+  };
+}
+/* 정한 크기를 넘으면 가장 긴 목록을 뒤에서부터 줄이고, 줄였다는 것을 AI에 알린다 */
+function jvFit(d,total){
+  const size=x=>JSON.stringify(x).length,keys=Object.keys(total);
+  while(size(d)>JV_MAX){
+    const k=keys.filter(k=>d[k].length>10).sort((a,b)=>size(d[b])-size(d[a]))[0];if(!k)break;
+    d[k]=d[k].slice(0,Math.ceil(d[k].length*.7));
+  }
+  const cut=k=>d[k].length<total[k];
+  d.수주_참고=cut('수주')?`최근 ${d.수주.length}건만 보냄(전체 ${total.수주}건). 월별 합계는 월별손익을 쓸 것`:`전체 ${total.수주}건`;
+  if(cut('고객'))d.고객_참고=`최근에 주문한 ${d.고객.length}명만 보냄(전체 ${total.고객}명)`;
+  if(cut('품목'))d.품목_참고=`전체 ${total.품목}개 중 질문에 맞는 순서로 ${d.품목.length}개만 보냄(질문의 낱말이 들어간 품목 ${d.질문에_맞는_품목수}개). 개수와 평균은 품목_브랜드분류별·품목_공급처별 표로 답할 것. 찾는 품목이 목록에 없으면 없다고 단정하지 말고 브랜드나 품목명을 더 자세히 물어볼 것`;
+  delete d.질문에_맞는_품목수;
+  return d;
+}
 function jvContext(){
   const m=jvMap();const now=ym(new Date());const R=v=>Math.round(v||0);
   const orders=DB.orders.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,600);
   const months=[...Array(24)].map((_,i)=>ymAdd(now,-23+i));
   const ls=dsLinesAll();
-  return{
+  const many=DB.items.length>JV_ITEMS,it=jvItemsFor(DB.items);
+  return jvFit({
     오늘:todayStr(),이번달:now,임박기준일:num(DB.settings.warnDays),
     허용값:{진행상황:STATUSES,배송전진행상황:OPEN_STATUSES,결제:PAY,배송구분:SHIPS,판매채널:CHANNELS,고정비분류:codeNames('costcat'),택배사:COURIERS.map(c=>c.name),화면:TABS.map(t=>t[0]+'='+t[1])},
     월별손익_최근24개월:months.map(mm=>{const a=agg(ls.filter(x=>x.month===mm));const f=costSum(mm);return[mm,R(a.sales),R(a.cost),R(a.profit),R(f),R(a.profit-f),a.count]}),
@@ -37,14 +83,14 @@ function jvContext(){
     수주_열:['주문번호','주문일','고객','채널','배송구분','결제','진행상황','약속납기','예상납기','납기경보','품목(브랜드 이름 x수량)','공급처','판매액','원가','택배사','송장'],
     수주:orders.map(o=>{const e=ews(o);return[o.no,o.date,m.toCode[o.customerId]||'',o.channel||'',o.ship||'',o.pay||'',o.status,o.promisedDate||'',o.expectedDate||'',
       {late:`지연${-e.d}일`,soon:`D-${e.d}`,ok:`D-${e.d}`,nodate:'납기미정',done:''}[e.level],o.lines.map(l=>itemLabel(l)+(num(l.qty)>1?' x'+l.qty:'')).join(', '),[...new Set(o.lines.map(l=>l.supplier).filter(Boolean))].join(', '),R(oSales(o)),R(oCost(o)),o.courier||'',o.invoice?'있음':'']}),
-    수주_참고:DB.orders.length>600?`최근 600건만 보냄(전체 ${DB.orders.length}건). 월별 합계는 월별손익을 쓸 것`:`전체 ${DB.orders.length}건`,
     고객_열:['번호','주채널','첫주문일','최근주문일','주문수','누적판매액'],
-    고객:DB.customers.map(c=>{const os=DB.orders.filter(o=>o.customerId===c.id&&!isCancel(o)).map(o=>o.date).sort();return[m.toCode[c.id],c.channel||'',os[0]||'',os[os.length-1]||'',os.length,R(DB.orders.filter(o=>o.customerId===c.id&&!isCancel(o)).reduce((s,o)=>s+oSales(o),0))]}),
+    고객:DB.customers.map(c=>{const os=DB.orders.filter(o=>o.customerId===c.id&&!isCancel(o)).map(o=>o.date).sort();return[m.toCode[c.id],c.channel||'',os[0]||'',os[os.length-1]||'',os.length,R(DB.orders.filter(o=>o.customerId===c.id&&!isCancel(o)).reduce((s,o)=>s+oSales(o),0))]}).sort((a,b)=>b[3].localeCompare(a[3])),
+    ...(many?jvItemStats(DB.items):{}),질문에_맞는_품목수:it.found,
     품목_열:['브랜드','품목명','분류','공급처','기본원가'],
-    품목:DB.items.map(i=>[i.brand||'',i.name,i.category||'',i.supplier||'',R(num(i.cost))]),
+    품목:it.list.slice(0,JV_ITEMS).map(i=>[i.brand||'',i.name,i.category||'',i.supplier||'',R(num(i.cost))]),
     고정비_열:['이름','분류','금액','주기','시작월','끝월'],
     고정비:DB.costs.map(c=>[c.name,c.category,R(num(c.amount)),cycleName(c.cycle),c.from,c.cycle==='once'?c.from:(c.to||'계속')])
-  };
+  },{수주:DB.orders.length,고객:DB.customers.length,품목:DB.items.length});
 }
 function dsLinesAll(){const out=[];DB.orders.forEach(o=>{if(isCancel(o))return;o.lines.forEach(l=>out.push(lineObj(o,l)))});return out}
 
