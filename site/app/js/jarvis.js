@@ -143,7 +143,7 @@ async function jvSend(text){
   try{
     const{data:{session}}=await SB.auth.getSession();
     if(!session){sessionExpired();return}
-    const data={...jvContext(),...jvCardState(),찾기_사용법:JF_GUIDE,질문_낱말로_미리_센_품목수:jvCountWords(q)};
+    const data={...jvContext(),...jvCardState(),수주_현황:jvOrderNow(),찾기_사용법:JF_GUIDE,질문_낱말로_미리_센_품목수:jvCountWords(q)};
     const ask=async(hint,extra)=>{
       const res=await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/${AI_FN}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token},
         body:JSON.stringify({kind:'ask',question:jvPseudo(q).slice(0,1700)+`\n\n(${hint})`,history:hist,data:{...data,...extra}})});
@@ -151,7 +151,7 @@ async function jvSend(text){
       if(!res.ok)throw Object.assign(new Error(r.error||String(res.status)),{status:res.status,detail:r.message||''});
       return r;
     };
-    let r=await ask('사이트 안내: 받은 자료로 정확히 답할 수 없는 개수·검색·순위는 못 한다고 하지 말고, 찾기_사용법대로 answer에 FIND로 요청하세요'),found=[];
+    let r=await ask('사이트 안내: 납기·결제·진행상황 건수는 수주 목록을 세지 말고 수주_현황의 숫자를 쓰세요. 받은 자료로 정확히 답할 수 없는 개수·검색·순위는 못 한다고 하지 말고, 찾기_사용법대로 answer에 FIND로 요청하세요'),found=[];
     for(let n=1,qs;n<=2&&(qs=jvFindAsk(r.answer));n++){ // AI가 정한 조건으로 전체 자료에서 찾아 다시 묻는다
       found.push(...(qs.length?await jvFindAll(qs):[{조건:{},오류:'FIND 뒤의 JSON을 읽지 못했음'}]));
       r=await ask(n<2?'사이트 안내: 찾은_결과로 답하세요. 결과의 오류를 고쳐야 할 때만 FIND를 한 번 더 쓰세요':'사이트 안내: 찾은_결과로 답하세요. FIND는 더 쓸 수 없습니다',{찾은_결과:found});
