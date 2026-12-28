@@ -48,5 +48,5 @@ function refreshDatalists(){
   $('#dlItemBrands').innerHTML=[...mine].sort((a,b)=>a.localeCompare(b,'ko')).map(n=>`<option value="${esc(n)}">${esc(brandFind(n,brands)?.alias||'')}</option>`).join('');
   $('#dlSuppliers').innerHTML=sup.map(s=>`<option value="${esc(s)}">`).join('');
 }
-function openModal(html){$('#modal').classList.remove('wide');$('#modal').innerHTML=html;$('#modalBg').classList.add('on')}
-function closeModal(){if(!noticeLeave())return;pickClose();$('#modalBg').classList.remove('on')}
+function openModal(html){if(!/^<h2>중복 품목/.test(html))DUP=null;$('#modal').classList.remove('wide');$('#modal').innerHTML=html;$('#modalBg').classList.add('on')}
+function closeModal(){if(!noticeLeave())return;pickClose();DUP=null;$('#modalBg').classList.remove('on')}

@@ -10,7 +10,15 @@ function demo(){
   add('CHANEL','플랩백 스몰','파리 바이어 A',[[850000,'#26241f','#26241f',gold,'quilt','블랙 골드장식'],[850000,'#2b2b2d','#2b2b2d',silver,'grain','블랙 은장식'],[850000,'#d8c4a4','#d8c4a4',gold,'quilt','베이지'],[850000,'#f4f0e8','#f4f0e8',gold,'grain'],[850000,'#7d2630','#7d2630',gold,'quilt'],[850000,'#2f3f5c','#2f3f5c',silver,'grain'],[850000,'#dba9ad','#dba9ad',gold,'quilt'],[850000,'#7b7a75','#7b7a75',silver,'grain']]);
   add('DIOR','레더 토트백','국내 수입처 C',[[210000,'#1f1f21','#6b4a2e',gold,''],[225000,'#8a5a35','#4c3220',gold,'grain'],[240000,'#cbb491','#8a5a35',gold,'']]);
   add('CELINE','미니 숄더백','파리 바이어 A',[[430000,'#5b3a26','#5b3a26',gold,''],[430000,'#c9beab','#5b3a26',gold,''],[430000,'#3d4a3b','#3d4a3b',gold,'grain'],[430000,'#1d1c1a','#1d1c1a',gold,'']]);
-  const old=DB.items.filter(i=>i.name==='플랩백 스몰'),os=DB.orders.filter(o=>!isCancel(o)).slice(-9);
+  /* 중복 예시: 사진은 실제로 다시 올린 것처럼 크기와 화질을 다르게 저장한다 */
+  const again=(from,o)=>{const it={...from,id:'demo'+DB.items.length,photos:[...from.photos],opt:'',...o};DB.items.push(it);return it};
+  const jpg=(p,w,q)=>{const im=new Image();return new Promise(r=>{im.onload=()=>{const c=document.createElement('canvas');c.width=w;c.height=Math.round(w*1.25);c.getContext('2d').drawImage(im,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',q))};im.src=p})};
+  const F=DB.items.filter(i=>i.name==='플랩백 스몰'),T=DB.items.filter(i=>i.name==='레더 토트백'),M=DB.items.filter(i=>i.name==='미니 숄더백');
+  F[0].photos.push(F[1].photos[0]);
+  T[0].photos.push(T[1].photos[0],T[2].photos[0]);
+  const dups=[again(F[0],{createdAt:'2026-12-27'}),again(F[2],{name:'플랩백 스몰 (2)',createdAt:'2026-12-27'}),again(M[1],{createdAt:'2026-12-27',cost:455000}),again(T[0],{createdAt:'2026-12-27',photos:[T[0].photos[0],M[2].photos[0]]})];
+  dups.forEach(d=>Promise.all(d.photos.map(p=>jpg(p,900,.7))).then(a=>{d.photos=a;if(TAB==='items'&&!$('#modalBg').classList.contains('on'))render()}));
+  const old=F,os=DB.orders.filter(o=>!isCancel(o)).slice(-9);
   os.slice(0,4).forEach((o,i)=>{const it=old[[0,2,0,4][i]];o.lines=[{itemId:it.id,brand:it.brand,name:it.name,qty:1,cost:it.cost,price:1190000,supplier:it.supplier}]});
   os.slice(4,6).forEach(o=>{o.lines=[{brand:'CHANEL',name:'플랩백 스몰',qty:1,cost:850000,price:1190000,supplier:'파리 바이어 A'}]});
   go('items');SI.asked=true;SI.name='백';render();
