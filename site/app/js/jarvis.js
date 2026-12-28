@@ -26,10 +26,10 @@ const jvName=text=>String(text??'').replace(/\bC\d{3}\b/g,k=>JV.map?.toName[k]||
 /* ---------- AI에 보낼 자료 ----------
    서버는 한 번에 40만 자까지만 받는다. 품목이 수천 개가 되어도 넘지 않도록
    품목은 전체 집계와 질문에 맞는 것만 보내고, 그래도 크면 긴 목록부터 줄인다. */
-const JV_MAX=300000,JV_ITEMS=400;
+const JV_MAX=300000,JV_ITEMS=150;
 /* 질문에 나온 낱말. '샤넬은'처럼 조사가 붙은 말은 뒤 글자를 뗀 꼴도 함께 찾는다 */
 function jvWords(text){
-  const out=(nfc(text||'').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[]).map(w=>{const f=[w];for(let n=1;n<=2&&w.length-n>=2&&/[가-힣]$/.test(f[n-1]);n++)f.push(w.slice(0,-n));return f});
+  const out=(nfc(text||'').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[]).map(w=>{const f=[w];for(let n=1;n<=3&&w.length-n>=2&&/[가-힣]$/.test(f[n-1]);n++)f.push(w.slice(0,-n));return f});
   return[...new Map(out.map(f=>[f[0],f])).values()].slice(0,40);
 }
 /* 질문(과 바로 앞 질문들)에 맞는 품목부터 늘어놓는다. 드문 낱말이 맞을수록 앞에 온다 */
@@ -65,7 +65,7 @@ function jvFit(d,total){
   const cut=k=>d[k].length<total[k];
   d.수주_참고=cut('수주')?`최근 ${d.수주.length}건만 보냄(전체 ${total.수주}건). 월별 합계는 월별손익을 쓸 것`:`전체 ${total.수주}건`;
   if(cut('고객'))d.고객_참고=`최근에 주문한 ${d.고객.length}명만 보냄(전체 ${total.고객}명)`;
-  if(cut('품목'))d.품목_참고=`전체 ${total.품목}개 중 질문에 맞는 순서로 ${d.품목.length}개만 보냄(질문의 낱말이 들어간 품목 ${d.질문에_맞는_품목수}개). 개수와 평균은 품목_브랜드분류별·품목_공급처별 표로 답할 것. 찾는 품목이 목록에 없으면 없다고 단정하지 말고 브랜드나 품목명을 더 자세히 물어볼 것`;
+  if(cut('품목'))d.품목_참고=`전체 ${total.품목}개 중 질문에 맞는 순서로 ${d.품목.length}개만 보냄(질문의 낱말이 들어간 품목 ${d.질문에_맞는_품목수}개). 목록에 없다고 단정하지 말고 찾기_사용법대로 전체에서 찾을 것`;
   delete d.질문에_맞는_품목수;
   return d;
 }
@@ -125,7 +125,7 @@ function jvRenderLog(){
   el.innerHTML=JV.msgs.map((m,i)=>m.role==='user'?`<div class="jv-msg me">${esc(m.text)}</div>`
     :m.loading?`<div class="jv-msg ai loading"><div class="sk"></div><div class="sk short"></div></div>`
     :m.error?`<div class="jv-msg ai err">${esc(m.text)}${m.retry?` <button class="sm" onclick="jvRetry()">다시 시도</button>`:''}</div>`
-    :`<div class="jv-msg ai"><div class="jv-ans">${jvFormat(m.text)}</div>${(m.actions||[]).map((a,j)=>jvActionCard(a,i,j)).join('')}${m.model?`<div class="jv-model">${esc(m.model)}${m.note?' · '+m.note:''}</div>`:''}</div>`).join('');
+    :`<div class="jv-msg ai"><div class="jv-ans">${jvFormat(m.text)}</div>${(m.actions||[]).map((a,j)=>jvActionCard(a,i,j)).join('')}${m.model?`<div class="jv-model">${esc(m.model)}${m.note?' · '+esc(jvName(m.note)):''}</div>`:''}</div>`).join('');
   el.scrollTop=el.scrollHeight;
 }
 function jvFormat(t){return esc(jvName(t)).replace(/\n/g,'<br>')}
@@ -136,18 +136,28 @@ function jvRetry(){const last=[...JV.msgs].reverse().find(m=>m.role==='user');if
 async function jvSend(text){
   const q=(text??$('#jvQ')?.value??'').trim();if(!q||JV.busy)return;
   if($('#jvQ'))$('#jvQ').value='';
-  const hist=JV.msgs.filter(m=>!m.loading&&!m.error).slice(-6).map(m=>({role:m.role,text:jvPseudo(m.role==='user'?m.text:jvName(m.text)).slice(0,1500)}));
+  const hist=JV.msgs.filter(m=>!m.loading&&!m.error).slice(-6).map(m=>({role:m.role,text:jvPseudo(m.role==='user'?m.text:jvName(m.text+(m.note?`\n(${m.note})`:''))).slice(0,1500)}));
   JV.msgs.push({role:'user',text:q});const ph={role:'ai',loading:true};JV.msgs.push(ph);JV.busy=true;jvRenderLog();
   const done=r=>{Object.assign(ph,r,{loading:false});JV.busy=false;jvRenderLog();if(JV.voice&&r.text&&!r.error)jvSpeak(jvName(r.text))};
   if(PREVIEW){setTimeout(()=>{const r=jvPreviewAnswer(q);done({...r,...jvReply(q,r.text,r.actions)})},400);return}
   try{
     const{data:{session}}=await SB.auth.getSession();
     if(!session){sessionExpired();return}
-    const res=await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/${AI_FN}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token},
-      body:JSON.stringify({kind:'ask',question:jvPseudo(q),history:hist,data:{...jvContext(),...jvCardState()}})});
-    const r=await res.json().catch(()=>({}));
-    if(!res.ok)throw Object.assign(new Error(r.error||String(res.status)),{status:res.status,detail:r.message||''});
-    done({...jvReply(q,r.answer||'(답이 비어 있어요)',r.actions),model:r.model});
+    const data={...jvContext(),...jvCardState(),찾기_사용법:JF_GUIDE,질문_낱말로_미리_센_품목수:jvCountWords(q)};
+    const ask=async(hint,extra)=>{
+      const res=await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/${AI_FN}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token},
+        body:JSON.stringify({kind:'ask',question:jvPseudo(q).slice(0,1700)+`\n\n(${hint})`,history:hist,data:{...data,...extra}})});
+      const r=await res.json().catch(()=>({}));
+      if(!res.ok)throw Object.assign(new Error(r.error||String(res.status)),{status:res.status,detail:r.message||''});
+      return r;
+    };
+    let r=await ask('사이트 안내: 받은 자료로 정확히 답할 수 없는 개수·검색·순위는 못 한다고 하지 말고, 찾기_사용법대로 answer에 FIND로 요청하세요'),found=[];
+    for(let n=1,qs;n<=2&&(qs=jvFindAsk(r.answer));n++){ // AI가 정한 조건으로 전체 자료에서 찾아 다시 묻는다
+      found.push(...(qs.length?await jvFindAll(qs):[{조건:{},오류:'FIND 뒤의 JSON을 읽지 못했음'}]));
+      r=await ask(n<2?'사이트 안내: 찾은_결과로 답하세요. 결과의 오류를 고쳐야 할 때만 FIND를 한 번 더 쓰세요':'사이트 안내: 찾은_결과로 답하세요. FIND는 더 쓸 수 없습니다',{찾은_결과:found});
+    }
+    if(jvFindAsk(r.answer))Object.assign(r,{answer:jvFindText(found),actions:[]});
+    done({...jvReply(q,r.answer||'(답이 비어 있어요)',r.actions),model:r.model,note:jvFindNote(found)});
   }catch(e){
     const m=e.message==='bad_kind'?'서버 기능이 아직 예전 버전이에요. Supabase의 rapid-task 코드를 새 코드로 바꿔 주세요.':
       e.status===404?'AI 기능 설정이 아직 안 되어 있어요. (Supabase의 rapid-task)':
