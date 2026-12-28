@@ -71,7 +71,7 @@ function selected(id,what){
 }
 /* 고른 행을 한꺼번에 삭제 표시한다(복원 가능). 하나만 골랐으면 원래 하나씩 지우던 확인 창을 그대로 쓴다. */
 function delSelected(kind){
-  const what=KIND_NAME[kind],picks=GRIDS[kind].picks,unit=kind==='customers'?'명':kind==='orders'?'건':'개';
+  const what=KIND_NAME[kind],picks=kind==='items'?itemPicks():GRIDS[kind].picks,unit=kind==='customers'?'명':kind==='orders'?'건':'개';
   if(!picks.size){toast(`먼저 표에서 삭제할 행을 선택하세요`);return}
   if(picks.size===1)return{orders:delOrder,customers:delCust,items:delItem,costs:delCost}[kind]([...picks][0]);
   const live=DB[kind].filter(x=>picks.has(x.id));
@@ -138,7 +138,7 @@ function renderOrders(){
     {k:'date',label:'주문일',render:r=>fmtDate(r.date)},
     {k:'_cust',label:'고객',render:r=>`<b>${esc(r._cust)}</b>`},
     {k:'channel',label:'채널',cls:'small muted'},
-    {k:'_items',label:'품목',val:r=>oItems(r),render:r=>esc(oItems(r))},
+    {k:'_items',label:'품목',val:r=>oItems(r),render:r=>esc(oItems(r))+(r.lines.some(looseGroup)?' '+LOOSE_TAG:'')},
     {k:'_sup',label:'공급처',cls:'small'},
     {k:'_cost',label:'원가',n:1,render:r=>won(r._cost)},
     {k:'_sales',label:'판매액',n:1,render:r=>won(r._sales)},
@@ -213,7 +213,7 @@ function custDetail(id){
 }
 
 /* =================== 품목 조회 =================== */
-const SI_DEFAULT=()=>({brand:'',name:'',category:'',supplier:'',auto:'',sold:'',pub:'',best:'',del:'N'});
+const SI_DEFAULT=()=>({brand:'',name:'',category:'',supplier:'',auto:'',sold:'',pub:'',best:'',group:'Y',del:'N'});
 let SI=SI_DEFAULT();
 const SI_FIELDS=()=>[
   {k:'brand',label:'브랜드',list:'dlItemBrands',ph:'등록된 브랜드'},
@@ -231,21 +231,23 @@ function itemStats(id){const st={qty:0,sales:0,cost:0,orders:0,last:''};DB.order
 function renderItems(){
   const s=SI,bi=brandIndex(codeList('brand')),idle=!s.asked;
   if(!idle)loadLikes();
-  const rows=idle?[]:delSrc('items',s.del??'N').filter(i=>
+  const found=idle?[]:delSrc('items',s.del??'N').filter(i=>
     brandHas(i.brand,s.brand,bi)&&has(i.name,s.name)&&has(i.category,s.category)&&has(i.supplier,s.supplier)&&
     (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.pub||(s.pub==='Y')===(i.pub==='Y'))&&(!s.best||i.best==='Y'))
-    .map(i=>{const{cost:soldCost,...st}=itemStats(i.id);return{...i,...st,soldCost}}).filter(i=>!s.sold||(s.sold==='y'?i.qty>0:i.qty===0)); // 판매 집계는 찾은 품목만
+    .map(i=>{const{cost:soldCost,...st}=itemStats(i.id);return{...i,...st,soldCost}}); // 판매 집계는 찾은 품목만
+  const grouped=s.group!=='N',rows=(grouped?groupRows(found):found).filter(i=>!s.sold||(s.sold==='y'?i.qty>0:i.qty===0)); // 같은 상품은 한 줄로(group.js)
+  const likes=r=>(r._m||[r]).reduce((a,x)=>a+likeN(x.id),0);
   const cols=[
     {k:'_cart',label:'담기',desc:1,csv:false,val:r=>inCart(r.id)?1:0,render:r=>r.deleted==='Y'?'':cartBtn(r.id)},
-    {k:'_photo',label:'사진',desc:1,csv:false,val:r=>r.photos?.length?1:0,render:r=>`<span class="grid-pic">${thumbBox(r)}</span>`},
+    {k:'_photo',label:'사진',desc:1,csv:false,val:r=>(r._m||[r]).some(x=>x.photos?.length)?1:0,render:r=>r._m?groupPics(r._m):`<span class="grid-pic">${thumbBox(r)}</span>`},
     {k:'brand',label:'브랜드'},
-    {k:'name',label:'품목명',render:r=>`<b>${esc(r.name)}</b>${r.auto?' <span class="badge b-gray" title="수주 입력 때 자동 등록됨">자동</span>':''}`},
+    {k:'name',label:'품목명',render:r=>`<b>${esc(r.name)}</b>${r._m?` <span class="gp-tag">${optCount(r._g.items.length)}${r._m.length<r._g.items.length?` 중 ${r._m.length}개`:''}</span>`:optName(r)?` <span class="small muted">${esc(optName(r))}</span>`:''}${r.auto?' <span class="badge b-gray" title="수주 입력 때 자동 등록됨">자동</span>':''}`},
     {k:'category',label:'분류',cls:'small'},
-    {k:'pub',label:'고객 공개',render:r=>r.pub==='Y'?`<span class="badge b-good">공개</span>${r.photos?.length?'':' <span class="small muted">사진 없음</span>'}`:'<span class="small muted">비공개</span>',csvVal:r=>r.pub==='Y'?'공개':'비공개'},
-    {k:'best',label:'베스트',desc:1,val:r=>r.best==='Y'?1:0,render:r=>r.best==='Y'?'<span class="st">베스트</span>':'',csvVal:r=>r.best==='Y'?'베스트':''},
-    {k:'_like',label:'하트',n:1,desc:1,val:r=>likeN(r.id),render:r=>LIKES?likeN(r.id).toLocaleString('ko-KR'):'<span class="muted">-</span>',csvVal:r=>LIKES?likeN(r.id):''}, // desc: 제목을 처음 누르면 많은 순
+    {k:'pub',label:'고객 공개',val:r=>r._m?r._m.filter(x=>x.pub==='Y').length/r._m.length:r.pub==='Y'?1:0,render:r=>r._m?(n=>n?`<span class="badge b-good">${n<r._m.length?`${n}개 공개`:'모두 공개'}</span>`:'<span class="small muted">비공개</span>')(r._m.filter(x=>x.pub==='Y').length):r.pub==='Y'?`<span class="badge b-good">공개</span>${r.photos?.length?'':' <span class="small muted">사진 없음</span>'}`:'<span class="small muted">비공개</span>',csvVal:r=>r._m?`${r._m.filter(x=>x.pub==='Y').length}/${r._m.length} 공개`:r.pub==='Y'?'공개':'비공개'},
+    {k:'best',label:'베스트',desc:1,val:r=>(r._m||[r]).some(x=>x.best==='Y')?1:0,render:r=>(r._m||[r]).some(x=>x.best==='Y')?'<span class="st">베스트</span>':'',csvVal:r=>(r._m||[r]).some(x=>x.best==='Y')?'베스트':''},
+    {k:'_like',label:'하트',n:1,desc:1,val:likes,render:r=>LIKES?likes(r).toLocaleString('ko-KR'):'<span class="muted">-</span>',csvVal:r=>LIKES?likes(r):''}, // desc: 제목을 처음 누르면 많은 순
     {k:'supplier',label:'공급처',cls:'small'},
-    {k:'cost',label:'기본 원가',n:1,render:r=>won(r.cost)},
+    {k:'cost',label:'기본 원가',n:1,render:r=>r._m?pickCostText(r._m)||won(0):won(r.cost),csvVal:r=>r._m?pickCostText(r._m):r.cost},
     {k:'qty',label:'판매 수량',n:1},
     {k:'sales',label:'누적 판매액',n:1,render:r=>won(r.sales)},
     {k:'_p',label:'누적 이익',n:1,val:r=>r.sales-r.soldCost,render:r=>won(r.sales-r.soldCost),csvVal:r=>r.sales-r.soldCost},
@@ -253,8 +255,8 @@ function renderItems(){
   ];
   if(s.del!=='N')cols.push(DEL_COL);
   screen('품목','',searchPanel('items',SI_FIELDS(),SI),
-    grid('items',cols,rows,{sort:'brand',dir:1,multi:1,idle,open:id=>inTrash('items',id)?trashModal('items',id):itemDetail(id),
-      actions:`<button class="sm primary" onclick="itemModal()">+ 품목 등록</button><button class="sm" onclick="bulkModal()">폴더째 등록</button><button class="sm" onclick="cartPicks()">선택 담기</button><button class="sm" onclick="const id=selected('items','품목');if(id)itemDetail(id)">상세</button><button class="sm" onclick="const id=selected('items','품목');if(id)togglePub(id)">고객 공개·숨김</button><button class="sm" onclick="toggleBest()">베스트 지정·해제</button><button class="sm" onclick="tailModal()">이름 끝 괄호 숫자 정리</button><button class="sm danger" onclick="delSelected('items')">삭제</button>`,
+    grid('items',cols,rows,{sort:'brand',dir:1,multi:1,idle,open:id=>isGid(id)?groupModal(id):inTrash('items',id)?trashModal('items',id):itemDetail(id),
+      actions:`${idle?'':`<button class="sm" onclick="groupView()" title="${grouped?'같은 이름의 품목을 하나씩 모두 봅니다':'같은 이름의 품목을 한 줄로 묶어 봅니다'}">${grouped?'하나씩 보기':'같은 상품 묶어 보기'}</button>`}<button class="sm primary" onclick="itemModal()">+ 품목 등록</button><button class="sm" onclick="bulkModal()">폴더째 등록</button><button class="sm" onclick="cartPicks()">선택 담기</button><button class="sm" onclick="const id=selected('items','품목');if(id)GRIDS.items.opt.open(id)">상세</button><button class="sm" onclick="const id=selected('items','품목');if(id)togglePub(id)">고객 공개·숨김</button><button class="sm" onclick="toggleBest()">베스트 지정·해제</button><button class="sm" onclick="tailModal()">이름 끝 괄호 숫자 정리</button><button class="sm danger" onclick="delSelected('items')">삭제</button>`,
       sums:{qty:r=>r.reduce((a,x)=>a+x.qty,0),sales:r=>won(r.reduce((a,x)=>a+x.sales,0)),_p:r=>won(r.reduce((a,x)=>a+x.sales-x.soldCost,0))},
       empty:idle&&DB.items.length?`등록된 품목 <b>${DB.items.length.toLocaleString('ko-KR')}</b>개<br>브랜드나 품목명을 넣고 [조회]를 누르면 여기에 나와요. 조건 없이 [조회]를 누르면 전체가 나와요.`:DB.items.length?'조건에 맞는 품목이 없습니다.':'아직 품목이 없습니다. 직접 등록하거나, 수주를 입력하면 자동으로 등록돼요.'}));
   bindGrid('items');
@@ -264,14 +266,14 @@ function itemDetail(id){
   const hist=[];DB.orders.forEach(o=>o.lines.forEach(l=>{if(l.itemId===id)hist.push({o,l})}));
   hist.sort((a,b)=>b.o.date.localeCompare(a.o.date));
   openModal(`<h2>품목 상세 · ${esc(itemLabel(i))} <button onclick="closeModal()">닫기</button></h2>
-  ${detailGrid([['브랜드',esc(i.brand)],['품목명',esc(i.name)],['분류',esc(i.category)],['공급처',esc(i.supplier)],['기본 원가',won(i.cost)],['등록',[i.createdAt?fmtDate(i.createdAt):'',i.auto?'수주에서 자동 등록':'직접 등록'].filter(Boolean).join(' · ')],['메모',esc(i.memo)],['고객 공개',i.pub==='Y'?'공개':'비공개'],['베스트',i.best==='Y'?'베스트':''],['하트',likeText(id)],['예상 납기',esc(i.lead)],['고객용 설명',esc(i.pubDesc)]])}
+  ${detailGrid([['브랜드',esc(i.brand)],['품목명',esc(i.name)],['옵션 이름',esc(optName(i))],['분류',esc(i.category)],['공급처',esc(i.supplier)],['기본 원가',won(i.cost)],['등록',[i.createdAt?fmtDate(i.createdAt):'',i.auto?'수주에서 자동 등록':'직접 등록'].filter(Boolean).join(' · ')],['메모',esc(i.memo)],['고객 공개',i.pub==='Y'?'공개':'비공개'],['베스트',i.best==='Y'?'베스트':''],['하트',likeText(id)],['예상 납기',esc(i.lead)],['고객용 설명',esc(i.pubDesc)]])}
   ${i.photos?.length?`<div class="photos">${i.photos.map(p=>`<div class="ph"><a href="${esc(photoUrl(p))}" target="_blank" rel="noopener"><img src="${esc(thumbUrl(p))}" alt="품목 사진" loading="lazy"></a></div>`).join('')}</div>`:''}
   <div class="mini-kpis"><div><span>판매 수량</span><b>${st.qty}개</b></div><div><span>누적 판매액</span><b>${won(st.sales)}</b></div><div><span>누적 이익</span><b>${won(st.sales-st.cost)}</b></div><div><span>실제 평균 마진</span><b>${pct(st.sales-st.cost,st.sales)}</b></div></div>
   <h3>판매 내역 <span class="muted small">행을 ${IS_TOUCH?'누르면':'더블클릭하면'} 수주 상세</span></h3>
   ${hist.length?`<div class="grid-wrap short"><table class="grid"><thead><tr><th>주문일</th><th>고객</th><th class="n">수량</th><th class="n">원가</th><th class="n">판매가</th><th class="n">이익</th><th>진행상황</th></tr></thead><tbody>
   ${hist.map(({o,l})=>`<tr ${IS_TOUCH?'onclick':'ondblclick'}="orderModal('${o.id}')"><td>${fmtDate(o.date)}</td><td>${esc(custName(o.customerId))}</td><td class="n">${l.qty}</td><td class="n">${won(l.cost)}</td><td class="n">${won(l.price)}</td><td class="n">${won(lineSales(l)-lineCost(l))}</td><td><span class="st">${o.status}</span></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">아직 판매 내역이 없습니다</div>'}
   ${odd.length?`<div class="row" style="margin-top:14px"><span class="small muted">수주에 다른 이름으로 적힌 곳이 ${odd.length}곳 있어요: ${esc(oddNames.slice(0,3).join(', '))}${oddNames.length>3?` 외 ${oddNames.length-3}개`:''}</span><button class="sm" onclick="fixOdd('${id}')">지금 품목명으로 맞추기</button></div>`:''}
-  <div class="foot"><button class="danger" onclick="delItem('${id}')">삭제</button><div class="grow"></div><button onclick="itemModal('${id}')">정보 수정</button><button onclick="cartFromDetail('${id}')">${inCart(id)?'담은 목록에서 빼기':'담기'}</button><button class="primary" onclick="itemOrder('${id}')">이 품목으로 수주 등록</button></div>`);
+  <div class="foot"><button class="danger" onclick="delItem('${id}')">삭제</button><div class="grow"></div>${i.solo==='Y'?`<button onclick="groupSolo('${id}','N')">같은 상품과 다시 묶기</button>`:groupOf(id).many?`<button onclick="groupModal('${groupOf(id).id}')">${optCount(groupOf(id).items.length)} 보기</button>`:''}<button onclick="itemModal('${id}')">정보 수정</button><button onclick="cartFromDetail('${id}')">${inCart(id)?'담은 목록에서 빼기':'담기'}</button><button class="primary" onclick="itemOrder('${id}')">이 품목으로 수주 등록</button></div>`);
 }
 
 /* ---------- 검색 실행·초기화 ---------- */

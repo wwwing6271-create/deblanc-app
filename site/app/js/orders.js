@@ -36,8 +36,9 @@ function orderModal(id,presetCustomer,lines){
 }
 function renderLines(){
   pickClose();
+  EDIT.lines.forEach(l=>{const g=looseGroup(l);if(g&&!FILLED.has(l))FILLED.set(l,{brand:g.brand,cost:groupCost(g),supplier:oneValue(g.items,'supplier')})}); // 다른 상품으로 바꿀 때 이 상품에서 온 값인지 알 수 있게
   $('#oLines').innerHTML=EDIT.lines.map((l,i)=>{const p=lineSales(l)-lineCost(l);return`<tr>
-   <td><div class="pk-cell">${lineThumb(i)}<input value="${esc(l.name)}" role="combobox" aria-label="품목명" aria-expanded="false" aria-controls="pickBox" autocomplete="off" oninput="lineName(${i},this.value)" onfocus="pickOpen(${i})" onclick="PICK||pickOpen(${i})" onkeydown="pickKey(event,${i})" onchange="lineItemPick(${i})" onblur="pickClose()" placeholder="예: 클래식 플랩백 미디움"></div></td>
+   <td><div class="pk-cell">${lineThumb(i)}<input value="${esc(l.name)}" role="combobox" aria-label="품목명" aria-expanded="false" aria-controls="pickBox" autocomplete="off" oninput="lineName(${i},this.value)" onfocus="pickOpen(${i})" onclick="PICK||pickOpen(${i})" onkeydown="pickKey(event,${i})" onchange="lineItemPick(${i})" onblur="pickClose()" placeholder="예: 클래식 플랩백 미디움"></div><div class="pk-note">${lineNote(i)}</div></td>
    <td><input value="${esc(l.brand||'')}" list="dlBrands" oninput="lineSet(${i},'brand',this.value)" onchange="this.value=brandName(this.value);lineSet(${i},'brand',this.value);paintThumb(${i})" placeholder="예: DIOR" autocomplete="off"></td>
    <td><input type="number" min="1" value="${l.qty}" oninput="lineSet(${i},'qty',this.value)"></td>
    <td><input inputmode="numeric" value="${l.cost===''?'':num(l.cost).toLocaleString('ko-KR')}" oninput="lineSet(${i},'cost',this.value)" onblur="this.value=this.value?num(this.value).toLocaleString('ko-KR'):''"></td>
@@ -63,7 +64,7 @@ function saveOrder(){
   if(!o.lines.length){alert('품목을 하나 이상 입력해주세요');o.lines=[{name:'',brand:'',qty:1,cost:'',price:'',supplier:''}];renderLines();return}
   for(const l of o.lines){const b=askBrand(l.brand);if(b===null){renderLines();return}l.brand=b}
   const vague=o.lines.findIndex(isVague);
-  if(vague>=0&&!confirm(`'${o.lines[vague].name.trim()}' 이름의 품목이 ${sameNames(o.lines[vague]).length}개 있어서 어느 것인지 알 수 없어요.\n\n확인: 품목과 잇지 않고 이름만 저장\n취소: 돌아가서 사진을 보고 고르기`)){renderLines();$('#oLines').rows[vague].scrollIntoView({block:'nearest'});pickInp(vague).focus();return}
+  if(vague>=0&&!confirm(`'${o.lines[vague].name.trim()}' 이름의 상품이 ${lineGroups(o.lines[vague]).length}가지 있어서 어느 것인지 알 수 없어요.\n\n확인: 품목과 잇지 않고 이름만 저장\n취소: 돌아가서 사진을 보고 고르기`)){renderLines();$('#oLines').rows[vague].scrollIntoView({block:'nearest'});pickInp(vague).focus();return}
   // 이름이 같아도 연락처가 다르면 다른 사람일 수 있다. 고객용 사이트에서 남의 주문이 보이지 않게 확인한다.
   const phone=$('#oPhone').value.trim(),dg=s=>(s||'').replace(/\D/g,'');
   const same=DB.customers.filter(x=>x.name===cname);
@@ -84,7 +85,8 @@ function saveOrder(){
   let added=0;o.lines.forEach(l=>addCode('supplier',l.supplier));
   o.lines.forEach(l=>{l.name=l.name.trim();l.qty=num(l.qty)||1;l.cost=num(l.cost);l.price=num(l.price);
     if(isVague(l)){delete l.itemId;return} // 같은 이름이 여럿인데 고르지 않은 줄
-    let it=anyItem(l.itemId)||DB.items.find(x=>x.name===l.name&&(x.brand||'')===l.brand);
+    if(looseGroup(l)){delete l.itemId;return} // 옵션을 정하지 않고 상품으로만 넣은 줄
+    let it=lineItem(l);
     if(!it&&DB.settings.autoRegister){it={id:uid(),name:l.name,brand:l.brand,category:'',cost:l.cost,supplier:l.supplier||'',memo:'',createdAt:todayStr(),auto:true};DB.items.push(it);added++}
     if(it)l.itemId=it.id});
   if(o.id){DB.orders[DB.orders.findIndex(x=>x.id===o.id)]=o}else{o.id=uid();o.no=nextOrderNo(o.date);DB.orders.push(o)}

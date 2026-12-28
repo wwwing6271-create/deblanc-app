@@ -1,0 +1,21 @@
+/* 관리 사이트의 "같은 상품 묶기" 미리보기를 파일 하나로 만든다: node tools/build-group-preview.mjs 나올파일.html
+   사진은 옵션이 구별되게 색만 바꿔 그린 가방 그림이고, 자료는 모두 지어낸 예시다. */
+import{readFileSync,writeFileSync}from'node:fs';
+const site=new URL('../site/',import.meta.url),read=p=>readFileSync(new URL(p,site),'utf8');
+function demo(){
+  const bag=(body,strap,metal,kind)=>{const t=kind==='quilt'?`<path d="M60 170L240 330M60 230L180 335M120 160L240 270M240 170L60 330M240 230L120 335M180 160L60 270" stroke="#000" stroke-opacity=".18" stroke-width="2"/>`:kind==='grain'?`<g fill="#000" fill-opacity=".13">${Array.from({length:150},(_,i)=>`<circle cx="${64+i*37%174}" cy="${164+i*53%170}" r="2"/>`).join('')}</g>`:'';
+    return'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 375"><rect width="300" height="375" fill="#efebe4"/><ellipse cx="150" cy="345" rx="110" ry="9" fill="#000" fill-opacity=".1"/><path d="M85 165C85 40 215 40 215 165" fill="none" stroke="${strap}" stroke-width="9"/><rect x="52" y="155" width="196" height="185" rx="14" fill="${body}"/>${t}<path d="M52 169a14 14 0 0 1 14-14h168a14 14 0 0 1 14 14v58q-98 46-196 0z" fill="${body}"/><path d="M52 227q98 46 196 0" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="2.5"/><rect x="134" y="232" width="32" height="24" rx="4" fill="${metal}"/></svg>`)};
+  const gold='#c9a765',silver='#c3c6c9';
+  const add=(brand,name,supplier,rows)=>rows.forEach(([cost,body,strap,metal,kind,opt],i)=>DB.items.push({id:'demo'+DB.items.length,name,brand,category:'가방',cost,supplier,memo:'',auto:false,sample:true,createdAt:'2026-12-2'+i%8,opt:opt||'',photos:[bag(body,strap,metal,kind)]}));
+  add('CHANEL','플랩백 스몰','파리 바이어 A',[[850000,'#26241f','#26241f',gold,'quilt','블랙 골드장식'],[850000,'#2b2b2d','#2b2b2d',silver,'grain','블랙 은장식'],[850000,'#d8c4a4','#d8c4a4',gold,'quilt','베이지'],[850000,'#f4f0e8','#f4f0e8',gold,'grain'],[850000,'#7d2630','#7d2630',gold,'quilt'],[850000,'#2f3f5c','#2f3f5c',silver,'grain'],[850000,'#dba9ad','#dba9ad',gold,'quilt'],[850000,'#7b7a75','#7b7a75',silver,'grain']]);
+  add('DIOR','레더 토트백','국내 수입처 C',[[210000,'#1f1f21','#6b4a2e',gold,''],[225000,'#8a5a35','#4c3220',gold,'grain'],[240000,'#cbb491','#8a5a35',gold,'']]);
+  add('CELINE','미니 숄더백','파리 바이어 A',[[430000,'#5b3a26','#5b3a26',gold,''],[430000,'#c9beab','#5b3a26',gold,''],[430000,'#3d4a3b','#3d4a3b',gold,'grain'],[430000,'#1d1c1a','#1d1c1a',gold,'']]);
+  const old=DB.items.filter(i=>i.name==='플랩백 스몰'),os=DB.orders.filter(o=>!isCancel(o)).slice(-9);
+  os.slice(0,4).forEach((o,i)=>{const it=old[[0,2,0,4][i]];o.lines=[{itemId:it.id,brand:it.brand,name:it.name,qty:1,cost:it.cost,price:1190000,supplier:it.supplier}]});
+  os.slice(4,6).forEach(o=>{o.lines=[{brand:'CHANEL',name:'플랩백 스몰',qty:1,cost:850000,price:1190000,supplier:'파리 바이어 A'}]});
+  go('items');SI.asked=true;SI.name='백';render();
+}
+let html=read('index.html').replace(/<link rel="stylesheet" href="(app\/[^"]+)">/g,(_,p)=>`<style>${read(p)}</style>`)
+  .replace(/<script src="(app\/[^"]+)"><\/script>/g,(_,p)=>`<script>${(p.endsWith('/config.js')?read(p):p.endsWith('/main.js')?read(p).replace(/^boot\(\);/m,'startPreview();'):read(p)).replace(/<\/script/g,'<\\/script')}</script>`);
+html=html.replace('</body>',()=>`<script>(${demo})()</script></body>`);
+writeFileSync(process.argv[2],html);

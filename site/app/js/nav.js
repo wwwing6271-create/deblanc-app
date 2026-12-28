@@ -36,6 +36,7 @@ function renderBackupNote(){
   el.innerHTML=`마지막 백업 ${d===0?'오늘':d+'일 전'} · <a href="#" onclick="exportBackup();return false">백업하기</a>`;
 }
 function render(){
+  GROUP_IX=null; // 품목을 고친 뒤일 수 있다
   refreshDatalists();
   ({dash:renderDash,ews:renderEWS,orders:renderOrders,customers:renderCustomers,items:renderItems,banner:renderBanner,notice:renderNotice,costs:renderCosts,ship:renderShip,codes:renderCodes,settings:renderSettings}[TAB]||renderDash)();
   cartSync();

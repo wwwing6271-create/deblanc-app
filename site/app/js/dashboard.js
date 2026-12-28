@@ -33,7 +33,7 @@ function dsLines(from,to,keep){
 }
 function lineObj(o,l){
   const it=l.itemId&&DB.items.find(i=>i.id===l.itemId);const s=lineSales(l),c=lineCost(l);
-  return{id:o.id,no:o.no,date:o.date,month:(o.date||'').slice(0,7),cust:custName(o.customerId),customerId:o.customerId,channel:o.channel||'(채널 없음)',ship:o.ship||'(미지정)',pay:o.pay||'(미지정)',status:o.status,brand:l.brand||'(브랜드 없음)',item:itemLabel(l)||'(이름 없음)',supplier:l.supplier||'(공급처 없음)',category:it?.category||'(분류 없음)',qty:num(l.qty||1),sales:s,cost:c,profit:s-c};
+  return{id:o.id,no:o.no,date:o.date,month:(o.date||'').slice(0,7),cust:custName(o.customerId),customerId:o.customerId,channel:o.channel||'(채널 없음)',ship:o.ship||'(미지정)',pay:o.pay||'(미지정)',status:o.status,brand:l.brand||'(브랜드 없음)',item:itemLabel(l)||'(이름 없음)',supplier:l.supplier||'(공급처 없음)',category:(it||looseGroup(l)?.items[0])?.category||'(분류 없음)',qty:num(l.qty||1),sales:s,cost:c,profit:s-c};
 }
 const ordLines=orders=>orders.flatMap(o=>o.lines.map(l=>lineObj(o,l)));
 function agg(ls){const sales=ls.reduce((a,x)=>a+x.sales,0),cost=ls.reduce((a,x)=>a+x.cost,0);return{sales,cost,profit:sales-cost,count:new Set(ls.map(x=>x.id)).size,cust:new Set(ls.map(x=>x.customerId)).size,qty:ls.reduce((a,x)=>a+x.qty,0)}}

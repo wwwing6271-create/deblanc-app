@@ -74,12 +74,16 @@ async function loadLikes(){ // 품목 화면을 열 때 읽고, 1분 안에는 �
   const changed=JSON.stringify(data)!==JSON.stringify(LIKES);LIKES=data;
   if(changed&&TAB==='items'&&canRedraw())render();
 }
-function togglePub(id){const i=DB.items.find(x=>x.id===id);if(!i)return;
+function togglePub(id){
+  if(isGid(id)){const picks=itemPicks(),l=DB.items.filter(i=>picks.has(i.id)),on=l.some(i=>i.pub!=='Y'),todo=l.filter(i=>(i.pub==='Y')!==on);
+    if(!todo.length||!confirm(`이 상품의 옵션 ${todo.length}개를 ${on?'고객용 사이트에 공개할까요?':'고객용 사이트에서 숨길까요?'}`))return;
+    todo.forEach(i=>{i.pub=on?'Y':'N';if(on)i.pubAt=nowStamp()});save();toast(`옵션 ${todo.length}개를 ${on?'공개했어요':'숨겼어요'}`);render();return}
+  const i=DB.items.find(x=>x.id===id);if(!i)return;
   if(i.pub==='Y')i.pub='N';else{i.pub='Y';i.pubAt=nowStamp()}
   save();toast(i.pub==='Y'?'고객용 사이트에 공개했어요':'고객용 사이트에서 숨겼어요');render()}
 /* 베스트: 고객용 사이트 목록 위의 슬라이드에 나온다(최근에 지정한 것부터). 표에서 여러 개를 골라 한꺼번에 지정하거나 뺀다. */
 function toggleBest(){
-  const picks=GRIDS.items.picks,list=DB.items.filter(i=>picks.has(i.id));
+  const picks=itemPicks(),list=DB.items.filter(i=>picks.has(i.id));
   if(!list.length){toast(picks.size?'삭제된 품목은 베스트로 지정할 수 없어요':'먼저 표에서 품목을 선택하세요');return}
   const on=list.some(i=>i.best!=='Y'),todo=list.filter(i=>(i.best==='Y')!==on); // 하나라도 베스트가 아니면 모두 지정, 모두 베스트면 뺀다
   todo.forEach(i=>{i.best=on?'Y':'N';if(on)i.bestAt=nowStamp()});
@@ -92,7 +96,7 @@ function toggleBest(){
    - 수주에서 직접 다르게 고쳐 적은 이름은 두고, 품목 상세에서 맞출 수 있게 한다(itemOdd). */
 const lineNm=l=>String(l.name||'').trim();
 function itemLines(i,orders){
-  const nm=lineNm(i),br=i.brand||'',only=[...DB.items,...DB.trash.items].filter(x=>lineNm(x)===nm&&(x.brand||'')===br).length===1;
+  const nm=lineNm(i),br=i.brand||'',only=!groupOf(i.id)?.many&&[...DB.items,...DB.trash.items].filter(x=>lineNm(x)===nm&&(x.brand||'')===br).length===1;
   return orders.flatMap(o=>o.lines||[]).filter(l=>lineNm(l)===nm&&(l.itemId?l.itemId===i.id:only&&(l.brand||'')===br));
 }
 function renameItem(i,name){if(i.name===name)return;
