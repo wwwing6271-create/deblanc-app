@@ -17,6 +17,11 @@ function demo(){
   F[0].photos.push(F[1].photos[0]);
   T[0].photos.push(T[1].photos[0],T[2].photos[0]);
   const dups=[again(F[0],{createdAt:'2026-12-27'}),again(F[2],{name:'플랩백 스몰 (2)',createdAt:'2026-12-27'}),again(M[1],{createdAt:'2026-12-27',cost:455000}),again(T[0],{createdAt:'2026-12-27',photos:[T[0].photos[0],M[2].photos[0]]})];
+  /* 다시 올리면서 17장 중 2장만 달라진 품목 */
+  const shot=(c,n)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 375"><rect width="300" height="375" fill="#e9e4dc"/><rect x="${20+n*37%130}" y="${30+n*53%190}" width="${110+n*17%60}" height="120" rx="12" fill="${c}"/><circle cx="${60+n*61%190}" cy="${60+n*43%260}" r="22" fill="#c9a765"/></svg>`);
+  const seventeen=[bag('#3b2f52','#3b2f52',gold,'quilt'),...Array.from({length:16},(_,n)=>shot('#3b2f52',n))];
+  add('LOEWE','퍼즐 크로스백','파리 바이어 A',[[620000,'#3b2f52','#3b2f52',gold,'quilt']]);const Z=DB.items.at(-1);Z.photos=seventeen;
+  dups.push(again(Z,{createdAt:'2026-12-27',photos:[...seventeen.slice(0,15),shot('#3b2f52',40),shot('#3b2f52',41)]}));
   dups.forEach(d=>Promise.all(d.photos.map(p=>jpg(p,900,.7))).then(a=>{d.photos=a;if(TAB==='items'&&!$('#modalBg').classList.contains('on'))render()}));
   const old=F,os=DB.orders.filter(o=>!isCancel(o)).slice(-9);
   os.slice(0,4).forEach((o,i)=>{const it=old[[0,2,0,4][i]];o.lines=[{itemId:it.id,brand:it.brand,name:it.name,qty:1,cost:it.cost,price:1190000,supplier:it.supplier}]});
