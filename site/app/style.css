@@ -655,5 +655,5 @@ table.grid td:has(>.gp-pics){padding-top:5px;padding-bottom:5px}
 .dup-tip-b{display:flex;gap:8px;flex:none;flex-wrap:wrap}
 .dup-pics a{border-radius:3px}.dup-pics .same{box-shadow:0 0 0 2px var(--gold)}
 /* 품목을 받는 동안의 안내 */
-#loadBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;max-width:calc(100% - 24px);background:var(--text);color:#f7f5f1;font-size:13px;padding:10px 18px;border-radius:4px;text-align:center}
+#loadBar{position:fixed;width:max-content;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;max-width:calc(100% - 24px);background:var(--text);color:#f7f5f1;font-size:13px;padding:10px 18px;border-radius:4px;text-align:center}
 #loadBar button{margin-left:8px}
