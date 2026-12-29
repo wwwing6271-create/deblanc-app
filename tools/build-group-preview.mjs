@@ -22,6 +22,10 @@ function demo(){
   const seventeen=[bag('#3b2f52','#3b2f52',gold,'quilt'),...Array.from({length:16},(_,n)=>shot('#3b2f52',n))];
   add('LOEWE','퍼즐 크로스백','파리 바이어 A',[[620000,'#3b2f52','#3b2f52',gold,'quilt']]);const Z=DB.items.at(-1);Z.photos=seventeen;
   dups.push(again(Z,{createdAt:'2026-12-27',photos:[...seventeen.slice(0,15),shot('#3b2f52',40),shot('#3b2f52',41)]}));
+  /* 이름이 살짝 다른 중복, 상세 사진 한 장만 함께 쓰는 다른 색 */
+  add('PRADA','리에디션 호보백','밀라노 바이어 B',[[510000,'#4b5d52','#4b5d52',silver,'']]);const R=DB.items.at(-1);R.photos=[...R.photos,...[20,21,22,23].map(n=>shot('#4b5d52',n))];
+  dups.push(again(R,{name:'리에디션 호보 백 미니',createdAt:'2026-12-27',photos:[...R.photos]}));
+  add('PRADA','리에디션 호보백 로즈','밀라노 바이어 B',[[510000,'#c98f95','#c98f95',silver,'']]);const Q=DB.items.at(-1);Q.photos=[...Q.photos,...[20,21,22].map(n=>shot('#c98f95',n)),R.photos[4]];
   dups.forEach(d=>Promise.all(d.photos.map(p=>jpg(p,900,.7))).then(a=>{d.photos=a;if(TAB==='items'&&!$('#modalBg').classList.contains('on'))render()}));
   const old=F,os=DB.orders.filter(o=>!isCancel(o)).slice(-9);
   os.slice(0,4).forEach((o,i)=>{const it=old[[0,2,0,4][i]];o.lines=[{itemId:it.id,brand:it.brand,name:it.name,qty:1,cost:it.cost,price:1190000,supplier:it.supplier}]});
