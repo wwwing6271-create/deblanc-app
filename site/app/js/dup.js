@@ -1,13 +1,14 @@
 /* ================= 중복 품목 찾기 =================
    사진이 같은 품목을 찾아 보여주고, 사람이 고른 것만 삭제 표시한다(복원 가능).
-   - 찾는 범위(DUP.all): 이름이 같은 품목끼리만 빠르게, 또는 이름이 달라도 모든 품목의 모든 사진을 서로.
+   - 품목 화면에서 조회한 목록이 있으면 그 안에서만 찾는다(DUP.ids). 조회 전이거나 전체를 고르면 등록된 품목 모두(ids가 null).
+   - 비교 방식(DUP.all): 이름이 같은 품목끼리만 빠르게, 또는 이름이 달라도 모든 품목의 모든 사진을 서로.
    - 사진은 이 브라우저에서 작게 줄여 색을 비교한다. 다른 곳으로 보내지 않는다. 색만 다른 상품은 같은 사진으로 보지 않는다.
      줄인 결과는 이 브라우저(IndexedDB)에 적어 두어, 도중에 닫거나 다음에 다시 찾을 때 이어서 한다.
    - 지우는 품목의 수주는 남기는 품목으로 잇고, 공개·베스트·옵션 이름도 물려준다. 거의 같은 품목이면 남길 품목에 없는 사진도 옮긴다.
    - '중복 아님'으로 표시한 품목끼리는 다시 묻지 않는다(notDup: 상대 품목 번호). */
 const DUP_N=24,DUP_SIG=new Map(); // 사진 경로 → {r:가로세로 비율, px:줄인 색(RGB)}. 못 읽은 사진은 넣지 않는다
 const DUP_COMMON=30; // 이보다 많은 품목에 있는 사진은 사이즈표 같은 공용 사진으로 보고, 그것만으로는 중복으로 잇지 않는다
-let DUP=null; // {run, all, level:한 번에 체크하는 단계(0 확실한 것, 1 거의 같은 것까지, 2 한 장이라도 같은 것까지), cl:Map(사진→같은 사진 번호), sets:[{keep, ids, on:Set}], fail, none, common}
+let DUP=null; // {run, ids:찾을 품목 번호, all, level:한 번에 체크하는 단계(0 확실한 것, 1 거의 같은 것까지, 2 한 장이라도 같은 것까지), cl:Map(사진→같은 사진 번호), sets:[{keep, ids, on:Set}], fail, none, common}
 
 /* ---------- 줄인 색을 이 브라우저에 적어 두기. 안 되는 환경이면 그냥 매번 새로 읽는다 ---------- */
 let DUP_DB=null;
@@ -130,18 +131,23 @@ function dupSplit(ids){
   return out;
 }
 
-function dupModal(){
-  DUP={sets:[]};const n=DB.items.length.toLocaleString('ko-KR'),many=DB.items.reduce((a,i)=>a+(i.photos?.length||0),0).toLocaleString('ko-KR');
+/* 표에 나온 품목(묶인 줄은 그 안의 품목들). 아직 조회하지 않았으면 null */
+const dupListed=()=>TAB==='items'&&SI.asked&&GRIDS.items?new Set(GRIDS.items.rows.flatMap(r=>(r._m||[r]).map(x=>x.id))):null;
+const dupScope=()=>DUP.ids?DB.items.filter(i=>DUP.ids.has(i.id)):DB.items;
+function dupModal(whole){
+  const ids=dupListed();
+  DUP={sets:[],ids:whole?null:ids};const items=dupScope(),part=DUP.ids&&items.length<DB.items.length,n=items.length.toLocaleString('ko-KR'),many=items.reduce((a,i)=>a+(i.photos?.length||0),0).toLocaleString('ko-KR');
   openModal(`<h2>중복 품목 찾기 <button onclick="dupClose()">닫기</button></h2>
+  <div class="row" style="margin-bottom:16px"><span>${part?`지금 조회된 품목 <b>${n}</b>개 안에서만 찾아요.`:`등록된 품목 전체 <b>${n}</b>개에서 찾아요.${ids?'':' 브랜드나 품목명으로 먼저 조회하면 그 목록 안에서만 찾아요.'}`}</span><div class="grow"></div>${part?'<button type="button" class="sm" onclick="dupModal(true)">전체 품목에서 찾기</button>':whole&&ids?'<button type="button" class="sm" onclick="dupModal()">조회된 목록에서만 찾기</button>':''}</div>
   <div class="dup-tip"><span><b>이름이 달라도 사진이 같으면 찾기</b><br>품목 ${n}개의 사진 ${many}장을 모두 비교해요. 처음에는 오래 걸리고, 다음부터는 새로 올린 사진만 읽어서 빨라요.</span><button class="primary" onclick="dupFind(true)">찾기</button></div>
   <div class="dup-tip"><span><b>이름이 같은 품목에서만 찾기</b><br>이름과 사진이 모두 겹치는 품목만 빠르게 찾아요.</span><button onclick="dupFind(false)">찾기</button></div>`);
   $('#modal').classList.add('wide');
 }
 async function dupFind(all){
-  const run=Symbol(),stop=()=>DUP?.run!==run;DUP={run,all,level:0,cl:new Map(),sets:[],fail:0,none:0,common:0};
+  const run=Symbol(),stop=()=>DUP?.run!==run;DUP={run,ids:DUP.ids,all,level:0,cl:new Map(),sets:[],fail:0,none:0,common:0};
   $('#modal').innerHTML=`<h2>중복 품목 찾기 <button onclick="dupClose()">닫기</button></h2><div class="empty"><div id="dupProg">준비하는 중</div><div class="hint">이 창을 열어 두세요. 도중에 닫아도 읽은 사진은 이 PC에 남아서, 다시 찾으면 이어서 해요.</div></div>`;
   const say=t=>{const el=$('#dupProg');if(el)el.textContent=t},nf=n=>n.toLocaleString('ko-KR');
-  let items=DB.items,ok=()=>true,first=i=>i.photos;const key=new Map();
+  let items=dupScope(),ok=()=>true,first=i=>i.photos;const key=new Map();
   if(!all){
     const names=new Map();items.forEach(i=>{const k=groupName(i.name);key.set(i.id,k);if(!names.has(k))names.set(k,[]);names.get(k).push(i)});
     items=[...names.values()].filter(a=>a.length>1).flat();ok=(p,q)=>key.get(p.id)===key.get(q.id)&&dupBrand(p,q);
@@ -172,13 +178,13 @@ function dupDraw(){
   if(DUP.fresh){DUP.fresh=false;DUP.sets.forEach(dupPreset)} // 처음에는 확실한 중복만 체크
   const left=[0,0,0,0],rank=new Map(DUP.sets.map(s=>{const k=dupOthers(s).map(id=>{const k=dupKind(s,id);if(!s.on.has(id))left[k]++;return k});return[s,s.on.size?0:4-Math.max(...k)]}));
   DUP.sets.sort((a,b)=>rank.get(a)-rank.get(b)); // 고를 것이 있는 상품을 위로
-  const nf=n=>n.toLocaleString('ko-KR'),gone=DB.items.filter(i=>i.notDup?.length).length;
+  const nf=n=>n.toLocaleString('ko-KR'),gone=dupScope().filter(i=>i.notDup?.length).length;
   const note=[DUP.none?`사진이 없는 품목 ${nf(DUP.none)}개는 비교하지 못했어요.`:'',DUP.fail?`읽지 못한 사진이 ${nf(DUP.fail)}장 있어요. 인터넷 연결을 확인하고 다시 찾아 주세요.`:'',
     DUP.common?`품목 ${DUP_COMMON}개가 넘게 함께 쓰는 사진 ${nf(DUP.common)}가지는 사이즈표 같은 공용 사진으로 보고, 그 사진만 같은 품목은 보여주지 않았어요.`:'',
     gone?`전에 '중복 아님'으로 뺀 품목 ${nf(gone)}개는 서로 중복으로 보지 않아요. <button type="button" class="sm" onclick="dupUndoNot()">뺀 것도 다시 보기</button>`:''].filter(Boolean).join('<br>');
   const top=$('#dupList')?.scrollTop||0,tip=(t,d,b)=>`<div class="dup-tip"><span><b>${t}</b><br>${d}</span><span class="dup-tip-b">${b}</span></div>`;
   $('#modal').innerHTML=`<h2>중복 품목 찾기 <button onclick="dupClose()">닫기</button></h2>
-  ${DUP.sets.length?`<p style="margin-top:0">${DUP.all?'사진이':'이름과 사진이'} 겹치는 상품 <b>${nf(DUP.sets.length)}</b>가지를 찾았어요. 아래 단추를 누르면 상품마다 하나만 남기고 체크된 품목을 한 번에 삭제해요.</p>
+  ${DUP.sets.length?`<p style="margin-top:0">${DUP.all?'사진이':'이름과 사진이'} 겹치는 상품 <b>${nf(DUP.sets.length)}</b>가지를 ${DUP.ids&&DUP.ids.size<DB.items.length?'조회된 목록에서 ':''}찾았어요. 아래 단추를 누르면 상품마다 하나만 남기고 체크된 품목을 한 번에 삭제해요.</p>
   ${left[2]?tip(`사진이 거의 같은 품목 ${nf(left[2])}개`,'대표 사진이 같고 사진의 80% 이상이 같아요. 남길 품목에 없는 사진은 옮겨 담고 삭제해요.','<button onclick="dupCheck(1)">거의 같은 것도 모두 체크</button>'):''}
   ${left[1]?tip(`사진이 1장 이상 같은 품목 ${nf(left[1])}개`,'색상만 다른 상품이 상세 사진을 함께 쓰는 경우도 있어요. 금색 테두리가 같은 사진이니 훑어보고 눌러 주세요.','<button onclick="dupCheck(2)">1장이라도 같으면 모두 체크</button><button onclick="dupNotAll()">모두 중복 아님</button>'):''}
   <div class="dup-list" id="dupList">${DUP.sets.map(dupSet).join('')}</div>`:`<div class="empty">${DUP.all?'사진이':'이름과 사진이 모두'} 겹치는 품목이 없어요</div>`}
@@ -208,7 +214,7 @@ function dupNotAll(){
   const a=DUP.sets.map(s=>({s,ids:dupOthers(s).filter(id=>!s.on.has(id)&&dupKind(s,id)<2)})).filter(x=>x.ids.length),n=a.reduce((t,x)=>t+x.ids.length,0);
   if(!n||!confirm(`사진이 조금만 겹치는 품목 ${n}개를 목록에서 뺄까요?\n품목은 지워지지 않고, 다음부터 중복으로 보여주지 않아요.`))return;
   a.forEach(({s,ids})=>{dupMark({ids:[s.keep,...ids]});s.ids=s.ids.filter(id=>!ids.includes(id))});save();dupDraw();toast(`${n}개를 목록에서 뺐어요`)}
-function dupUndoNot(){if(!confirm("전에 '중복 아님'으로 뺀 품목도 다시 찾을까요?"))return;DB.items.forEach(i=>{delete i.notDup});save();dupFind(DUP.all)}
+function dupUndoNot(){if(!confirm("전에 '중복 아님'으로 뺀 품목도 다시 찾을까요?"))return;dupScope().forEach(i=>{delete i.notDup});save();dupFind(DUP.all)}
 function dupNot(n){dupMark(DUP.sets[n]);
   DUP.sets.splice(n,1);save();dupDraw();toast('다음부터 중복으로 보여주지 않아요')}
 function dupDelete(){
