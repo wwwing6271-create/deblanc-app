@@ -1,7 +1,7 @@
 /* 관리 사이트와 같은 톤(아이보리·차콜·샴페인 골드). 브랜드 톤을 지키려고 화면 모드와 관계없이 밝은 색으로 고정 */
 :root{color-scheme:light;--bg:#f7f5f1;--surface:#fff;--sand:#e9e1d4;--sand2:#d8ccb9;--line:#ddd5c8;--ink:#1f1d1a;--ink2:#6b645b;--gold:#a88a5c;--gold-ink:#7d6238;--bad:#9b3b32;--good:#46634c;
 --w:1480px;
---serif:"Noto Serif KR",Georgia,serif;--sans:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+--serif:"Noto Serif KR",Georgia,serif;--sans:"Pretendard Variable","Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);font-variant-numeric:lining-nums;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere;min-height:100vh;display:flex;flex-direction:column}

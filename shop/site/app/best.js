@@ -10,10 +10,10 @@ function bestRoll({el,ico,card,name,head}){
   const shift=x=>track.style.transform=x?`translateX(${x}px)`:'';
   /* 옆으로 넘긴 만큼 카드를 앞뒤로 옮겨 끝이 없게 한다 */
   const turn=k=>{for(;k>0;k--)track.append(track.firstElementChild);for(;k<0;k++)track.prepend(track.lastElementChild)};
-  function settle(){ // 안 보이는 카드는 키보드로 들어가지 않게 하고, 다음에 나올 사진은 미리 받는다
+  function settle(){ // 안 보이는 카드는 키보드로 들어가지 않게 하고, 다음에 나올 사진은 미리 받는다. 화면에 아직 안 보이는 줄은 미리 받지 않는다
     const v=Math.ceil(fits());
-    [...track.children].forEach((c,i)=>{c.inert=i>=v;const im=c.querySelector('img');if(im&&i<v+2)im.loading='eager'});
-    const last=track.lastElementChild.querySelector('img');if(last)last.loading='eager';
+    [...track.children].forEach((c,i)=>{c.inert=i>=v;const im=c.querySelector('img');if(im&&seen&&i<v+2)im.loading='eager'});
+    const last=track.lastElementChild.querySelector('img');if(last&&seen)last.loading='eager';
     el.classList.toggle('still',!rolls());
     const bar=el.querySelector('.bt-bar i');bar.style.width=100/n+'%';bar.style.left=at*100/n+'%';
   }
@@ -63,7 +63,7 @@ function bestRoll({el,ico,card,name,head}){
   };
   el.addEventListener('touchend',end,{passive:true});el.addEventListener('touchcancel',end,{passive:true});
   addEventListener('resize',()=>{if(track&&!el.hidden&&!busy&&!drag){settle();run()}});
-  new IntersectionObserver(a=>{seen=a[a.length-1].isIntersecting;if(track)run()},{threshold:.35}).observe(el);
+  new IntersectionObserver(a=>{const was=seen;seen=a[a.length-1].isIntersecting;if(track){if(seen&&!was&&!busy&&!drag)settle();run()}},{threshold:.35}).observe(el);
 
   /* 보여줄 제품이 바뀌었을 때만 새로 그린다 */
   return(items,of)=>{ // of: 브랜드나 분류 이름(전체면 빈 글자)
