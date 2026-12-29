@@ -63,10 +63,14 @@ function keptList(){if(window.SHOP_MOCK)return null;try{const c=JSON.parse(local
 let BYID=new Map();
 const itemOf=id=>BYID.get(id);
 const num=n=>n.toLocaleString('ko-KR');
+/* 품목명 끝의 괄호 숫자("티셔츠(1)")는 관리용이라 고객에게 보이지 않게 뺀다. 관리 사이트 items.js의 cutTail과 같은 규칙 */
+const cutTail=s=>{s=String(s??'').trim();return s.replace(/(?:\s*[(（]\s*\d+\s*[)）])+$/,'').trim()||s};
+const cutNames=l=>l.map(p=>({...p,name:cutTail(p.name)})); // 받은 자료는 그대로 두고(지난 목록과 비교한다) 새로 만든다
+const cutOrders=l=>l.map(o=>({...o,lines:cutNames(o.lines)}));
 /* 선택 칸을 새 목록으로 채운다. 손님이 고르던 값은 그대로 둔다 */
 function fill(el,first,list){const was=el.value;el.innerHTML=first+list.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('');if(list.includes(was))el.value=was}
 function setCatalog(c){
-  CAT=c;BYID=new Map(c.items.map(p=>[p.id,p]));
+  CAT=c={...c,items:cutNames(c.items)};BYID=new Map(c.items.map(p=>[p.id,p]));
   fill($('#brand'),'<option value="">모든 브랜드</option>',[...new Set(c.items.map(p=>p.brand).filter(Boolean))].sort());
   fill($('#cat'),'<option value="전체">모든 분류</option>',[...new Set(c.items.map(p=>p.category).filter(Boolean))]);
   $('#biz').textContent=CAT.biz;$('#biz').hidden=!CAT.biz;
@@ -375,7 +379,7 @@ async function live(token){
       if(r.status===403){if(RES?.token===token)say('');return} // 2시간이 지나면 다시 조회해야 한다
       if(!r.ok)throw 0;
       const n=await rpc('shop_result',{p_token:token});
-      if(RES?.token===token&&n.ok&&n.orders){const no=RES.orders[SEL]?.no;RES.orders=n.orders;SEL=Math.max(0,n.orders.findIndex(o=>o.no===no));
+      if(RES?.token===token&&n.ok&&n.orders){const no=RES.orders[SEL]?.no;RES.orders=cutOrders(n.orders);SEL=Math.max(0,n.orders.findIndex(o=>o.no===no));
         const f=document.activeElement?.dataset?.o;LIVE='';order();if(f!=null)document.querySelector(`[data-o="${SEL}"]`)?.focus({preventScroll:true})}
     }
   }catch(e){note='지금은 새로 확인하지 못해 마지막으로 확인한 상태를 보여드려요'}
@@ -391,7 +395,7 @@ $('#f').addEventListener('submit',async e=>{
   err('');BUSY=true;order();
   let r;try{r=await rpc('shop_lookup',{p_name:n,p_phone:p})}catch(x){r=null}
   BUSY=false;
-  if(r?.ok){RES=r;SEL=0;LIVE='';order();scrollTo(0,0);live(r.token);return}
+  if(r?.ok){RES={...r,orders:cutOrders(r.orders)};SEL=0;LIVE='';order();scrollTo(0,0);live(r.token);return}
   order();
   err(!r?'조회하지 못했어요. 잠시 후 다시 시도해 주세요.':r.reason==='locked'?'여러 번 맞지 않아 잠시 조회를 막았어요. 10분 뒤에 다시 시도해 주세요.':r.reason==='input'?'이름과 휴대전화번호를 다시 확인해 주세요.':'입력하신 정보와 맞는 주문이 없어요. 주문하실 때 알려주신 이름과 번호인지 확인해 주세요.');
 });

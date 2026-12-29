@@ -2,6 +2,7 @@
    고객에게 공개된 품목만 나오는 shop_list(설정 전이면 shop_catalog)만 부른다. 주소와 키는 shop/site/app/config.js와 같아야 한다(공개용 키). */
 const DB='https://yvfxoaloakxlehzuvzui.supabase.co',KEY='sb_publishable_G-EbqfEIw9XXqWjPhRVLGw_pMi6qQjE';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cutTail=s=>{s=String(s??'').trim();return s.replace(/(?:\s*[(（]\s*\d+\s*[)）])+$/,'').trim()||s}; // 이름 끝의 괄호 숫자는 보이지 않게(shop.js와 같은 규칙)
 
 export default async req=>{
   const url=new URL(req.url);
@@ -13,7 +14,7 @@ export default async req=>{
     if(!r.ok)throw 0;
     const {items}=await r.json();l=ids.map(id=>items.find(x=>x.id===id)).filter(Boolean);
   }catch(e){failed=true}
-  const p=l[0],title=p?[p.brand,p.name].filter(Boolean).join(' ')+(l.length>1?` 외 ${l.length-1}개`:''):'DEBLANC';
+  const p=l[0],title=p?[p.brand,cutTail(p.name)].filter(Boolean).join(' ')+(l.length>1?` 외 ${l.length-1}개`:''):'DEBLANC';
   const photo=l.find(x=>x.photos?.[0])?.photos[0],img=photo?`${DB}/storage/v1/object/public/item-photos/${photo.replace(/_2k_t\.jpg$/,'_2k_m.jpg').split('/').map(encodeURIComponent).join('/')}`:'';
   const path=ids.map(encodeURIComponent).join(','),to='/#item/'+path;
   return new Response(`<!DOCTYPE html>
