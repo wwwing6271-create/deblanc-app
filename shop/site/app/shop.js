@@ -109,7 +109,7 @@ $('#sort').innerHTML='<option value="new">최근 등록순</option><option value
 $('#brand').innerHTML='<option value="">모든 브랜드</option>';$('#cat').innerHTML='<option value="전체">모든 분류</option>';
 /* 카드 사진 아래쪽에 다른 옵션의 작은 사진과 개수 */
 const optMark=p=>{const o=optsOf(p);return o.length<2?'':`<span class="ops">${o.filter(x=>x!==p&&x.photos[0]).slice(0,3).map(x=>`<img src="${esc(small(x.photos[0]))}" data-full="${esc(photo(x.photos[0]))}" alt="" loading="lazy">`).join('')}<i>${num(o.length)}가지</i></span>`};
-const card=p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${cardPic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${optMark(p)}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}<button class="add" data-add="${esc(p.id)}"></button></div>`;
+const card=p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${cardPic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${optMark(p)}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}</div>`;
 const showBest=bestRoll({el:$('#best'),ico,card,name:'베스트',head:of=>`<h2>${of?`<span>${esc(of)}</span> `:''}베스트</h2><p>DEBLANC이 고른 제품이에요.</p>`});
 /* 쪽 번호: 10개씩 한 줄로 보인다. 10쪽에서 다음을 누르면 11~20이 나온다 */
 function pager(at,n){
@@ -249,10 +249,8 @@ function bagToggle(id){
 function bagMarks(root=document){ // 담기 버튼과 아래쪽 줄을 지금 담은 상품으로 맞춘다
   const l=found(BAG),has=new Set(l.map(p=>p.id));
   root.querySelectorAll('[data-add]').forEach(b=>{
-    const on=has.has(b.dataset.add),name=itemOf(b.dataset.add)?.name||'';
-    b.setAttribute('aria-pressed',on);
-    if(b.classList.contains('add')){b.innerHTML=ico(on?'M5 12.5l4.5 4.5L19 7.5':'M12 5v14M5 12h14');b.title='여러 상품을 담아 한 번에 문의하기';b.setAttribute('aria-label',`${name} 문의할 상품에 담기`)}
-    else b.textContent=on?'담았어요 · 다시 누르면 빼기':'담아서 다른 상품과 함께 문의하기';
+    const on=has.has(b.dataset.add);
+    b.setAttribute('aria-pressed',on);b.textContent=on?'담았어요 · 다시 누르면 빼기':'담아서 다른 상품과 함께 문의하기';
   });
   $('#bagBar').hidden=!l.length||location.hash==='#order';document.body.classList.toggle('bagged',!$('#bagBar').hidden);
   $('#bagN').textContent=`문의할 상품 ${l.length}개`;
@@ -261,7 +259,7 @@ function bagMarks(root=document){ // 담기 버튼과 아래쪽 줄을 지금 �
 function bagDraw(){
   const l=found(SENT||BAG);
   $('#bag').innerHTML=`<h2 id="bgName">${SENT?'문의한 상품':'문의할 상품'} <span class="num">${l.length}</span>개</h2>
-  ${l.length?`<ul>${l.map(p=>`<li><button class="bi" data-item="${esc(p.id)}">${cardPic(p.photos[0],p.category)}<span><small>${esc(p.brand)}</small><b>${esc(p.name)}</b></span></button>${SENT?'':`<button class="zb" data-out="${esc(p.id)}" aria-label="${esc(p.name)} 빼기">${ico('M6 6l12 12M18 6L6 18')}</button>`}</li>`).join('')}</ul>`:'<p class="fine">담은 상품이 없어요. 상품 사진의 + 버튼을 눌러 담아 주세요.</p>'}
+  ${l.length?`<ul>${l.map(p=>`<li><button class="bi" data-item="${esc(p.id)}">${cardPic(p.photos[0],p.category)}<span><small>${esc(p.brand)}</small><b>${esc(p.name)}</b></span></button>${SENT?'':`<button class="zb" data-out="${esc(p.id)}" aria-label="${esc(p.name)} 빼기">${ico('M6 6l12 12M18 6L6 18')}</button>`}</li>`).join('')}</ul>`:'<p class="fine">담은 상품이 없어요. 상품을 누르고 들어가서 담아 주세요.</p>'}
   ${SENT&&l.length<SENT.length?`<p class="fine">지금은 볼 수 없는 상품 ${SENT.length-l.length}개는 빠졌어요.</p>`:''}
   ${!SENT&&l.length?`<button class="btn" id="bagAsk">${l.length>1?`${l.length}개 한 번에 문의하기`:'문의하기'}</button>`:''}
   <div class="two">${!SENT&&l.length?'<button class="btn line" id="bagClear">모두 빼기</button>':''}<button class="btn line" id="bagClose">${SENT?'닫기':'더 둘러보기'}</button></div>`;
