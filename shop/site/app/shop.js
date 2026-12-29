@@ -67,10 +67,19 @@ const num=n=>n.toLocaleString('ko-KR');
 const cutTail=s=>{s=String(s??'').trim();return s.replace(/(?:\s*[(（]\s*\d+\s*[)）])+$/,'').trim()||s};
 const cutNames=l=>l.map(p=>({...p,name:cutTail(p.name)})); // 받은 자료는 그대로 두고(지난 목록과 비교한다) 새로 만든다
 const cutOrders=l=>l.map(o=>({...o,lines:cutNames(o.lines)}));
+/* ---------- 같은 상품 묶기 ----------
+   브랜드와 이름이 같은 상품은 한 칸으로 보이고, 상품 창에서 사진으로 옵션(색상 등)을 고른다. 관리 사이트 group.js와 같은 규칙(띄어쓰기, 대소문자 무시).
+   하트, 담기, 문의 링크는 고른 옵션의 것이라 관리자가 어느 옵션인지 알 수 있다. */
+let GROUPS=new Map(); // 묶음 이름 → 그 상품의 옵션들(최근 등록순)
+const groupKey=p=>`${p.name.normalize('NFC').toLowerCase().replace(/\s+/g,'')}|${p.brand.toLowerCase()}`;
+const optsOf=p=>GROUPS.get(p.key)||[p];
+/* 목록에서 상품마다 맨 앞의 것 하나만 남긴다 */
+const once=l=>{const s=new Set();return l.filter(p=>!s.has(p.key)&&s.add(p.key))};
 /* 선택 칸을 새 목록으로 채운다. 손님이 고르던 값은 그대로 둔다 */
 function fill(el,first,list){const was=el.value;el.innerHTML=first+list.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('');if(list.includes(was))el.value=was}
 function setCatalog(c){
   CAT=c={...c,items:cutNames(c.items)};BYID=new Map(c.items.map(p=>[p.id,p]));
+  GROUPS=new Map();c.items.forEach(p=>{p.key=groupKey(p);GROUPS.has(p.key)?GROUPS.get(p.key).push(p):GROUPS.set(p.key,[p])});
   fill($('#brand'),'<option value="">모든 브랜드</option>',[...new Set(c.items.map(p=>p.brand).filter(Boolean))].sort());
   fill($('#cat'),'<option value="전체">모든 분류</option>',[...new Set(c.items.map(p=>p.category).filter(Boolean))]);
   $('#biz').textContent=CAT.biz;$('#biz').hidden=!CAT.biz;
@@ -98,7 +107,9 @@ async function photosOf(p){
 }
 $('#sort').innerHTML='<option value="new">최근 등록순</option><option value="name">이름순</option>';
 $('#brand').innerHTML='<option value="">모든 브랜드</option>';$('#cat').innerHTML='<option value="전체">모든 분류</option>';
-const card=p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${cardPic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}<button class="add" data-add="${esc(p.id)}"></button></div>`;
+/* 카드 사진 아래쪽에 다른 옵션의 작은 사진과 개수 */
+const optMark=p=>{const o=optsOf(p);return o.length<2?'':`<span class="ops">${o.filter(x=>x!==p&&x.photos[0]).slice(0,3).map(x=>`<img src="${esc(small(x.photos[0]))}" data-full="${esc(photo(x.photos[0]))}" alt="" loading="lazy">`).join('')}<i>${num(o.length)}가지</i></span>`};
+const card=p=>`<div class="item"><button class="open" data-item="${esc(p.id)}"><span class="pic">${cardPic(p.photos[0],p.category,p.name)}${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${optMark(p)}</span><span class="br">${esc(p.brand)}</span><b>${esc(p.name)}</b><span class="pr">가격 문의</span></button>${heartBtn(p)}<button class="add" data-add="${esc(p.id)}"></button></div>`;
 const showBest=bestRoll({el:$('#best'),ico,card,name:'베스트',head:of=>`<h2>${of?`<span>${esc(of)}</span> `:''}베스트</h2><p>DEBLANC이 고른 제품이에요.</p>`});
 /* 쪽 번호: 10개씩 한 줄로 보인다. 10쪽에서 다음을 누르면 11~20이 나온다 */
 function pager(at,n){
@@ -115,7 +126,7 @@ const rowNear=new IntersectionObserver(a=>a.forEach(e=>{if(e.isIntersecting){row
 function drawRow(r){r.show(r.items.slice(0,FRESH_N),r.brand);hearts(r.el);bagMarks(r.el)}
 /* 브랜드가 많아도 가볍게, 화면에 가까워진 줄만 그린다. 최근에 제품을 올린 브랜드가 위에 온다 */
 function drawFresh(){
-  const m=new Map();CAT.items.forEach(p=>{const k=p.brand||'';m.has(k)?m.get(k).push(p):m.set(k,[p])});
+  const m=new Map();once(CAT.items).forEach(p=>{const k=p.brand||'';m.has(k)?m.get(k).push(p):m.set(k,[p])});
   if(m.has('')){const x=m.get('');m.delete('');m.set('',x)} // 브랜드를 적지 않은 제품은 맨 아래
   ROLLS.forEach((r,b)=>{if(!m.has(b)){rowNear.unobserve(r.el);r.el.remove();ROLLS.delete(b)}});
   let at=0;
@@ -134,8 +145,8 @@ function drawFresh(){
   });
 }
 function drawHome(){
-  $('#guide').innerHTML=`전체 <b>${num(CAT.items.length)}개</b> 제품 중에서 찾아드려요.`;
-  showBest(CAT.items.filter(p=>BEST.includes(p.id)).sort((a,b)=>BEST.indexOf(a.id)-BEST.indexOf(b.id)),'');
+  $('#guide').innerHTML=`전체 <b>${num(GROUPS.size)}개</b> 제품 중에서 찾아드려요.`;
+  showBest(once(CAT.items.filter(p=>BEST.includes(p.id)).sort((a,b)=>BEST.indexOf(a.id)-BEST.indexOf(b.id))),'');
   $('#count').textContent='';$('#list').innerHTML='';
   F.size=cols()*ROWS;$('#fresh').hidden=false;drawFresh();hearts($('#best'));bagMarks();
 }
@@ -149,13 +160,14 @@ function find(){
   if(now!==F.shown){F.shown=now;$('#brand').value=F.brand;$('#cat').value=F.cat;$('#sort').value=F.sort;$('#q').value=F.q}
   if(home)return drawHome();
   const w=F.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const l=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${brandText(p.brand,BI)} ${p.name} ${p.category} ${p.desc}`.toLowerCase().includes(x)));
-  if(F.sort==='name')l.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
-  if(F.sort==='like')l.sort((a,b)=>(LIKE.n[b.id]||0)-(LIKE.n[a.id]||0)); // 하트 수가 같으면 최근 등록순 그대로
+  const all=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${brandText(p.brand,BI)} ${p.name} ${p.category} ${p.desc}`.toLowerCase().includes(x)));
+  if(F.sort==='name')all.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
+  if(F.sort==='like')all.sort((a,b)=>(LIKE.n[b.id]||0)-(LIKE.n[a.id]||0)); // 하트 수가 같으면 최근 등록순 그대로
+  const l=once(all);
   const key=JSON.stringify([F.q,F.cat,F.brand,F.sort]);if(key!==F.key){F.key=key;F.page=1} // 조건이 바뀌면 첫 쪽부터
   const size=cols()*ROWS,n=Math.max(1,Math.ceil(l.length/size));F.page=Math.min(F.page,n);F.size=size;
   // 베스트: 고른 분류와 브랜드 안에서만. 글자로 찾을 때는 브랜드 이름으로 찾은 경우에만 보인다. 둘째 쪽부터는 목록만
-  const best=F.page>1?[]:l.filter(p=>BEST.includes(p.id)&&w.every(x=>brandText(p.brand,BI).toLowerCase().includes(x))).sort((a,b)=>BEST.indexOf(a.id)-BEST.indexOf(b.id));
+  const best=F.page>1?[]:once(all.filter(p=>BEST.includes(p.id)&&w.every(x=>brandText(p.brand,BI).toLowerCase().includes(x))).sort((a,b)=>BEST.indexOf(a.id)-BEST.indexOf(b.id)));
   const one=F.brand||(w.length&&new Set(best.map(p=>p.brand)).size===1?best[0].brand:'');
   showBest(best,one||(F.cat==='전체'?'':F.cat));
   $('#count').textContent=CAT.items.length?`제품 ${l.length.toLocaleString('ko-KR')}개${n>1?` 중 ${((F.page-1)*size+1).toLocaleString('ko-KR')}~${Math.min(l.length,F.page*size).toLocaleString('ko-KR')}번째`:''}`:'';
@@ -177,19 +189,22 @@ function bannerGo(link){
 }
 /* 작은 사진 줄. 아직 못 받은 사진은 빈칸으로 자리를 잡아 두어 화면이 밀리지 않게 한다 */
 const thumbs=p=>Array.from({length:photoN(p)},(_,i)=>{const x=p.photos[i];return x?`<button data-ph="${i}" aria-pressed="${i===($('#dlg')._i||0)}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" data-full="${esc(photo(x))}" alt="" loading="lazy"></button>`:'<button disabled aria-hidden="true"></button>'}).join('');
+/* 상품 창의 옵션 고르기. 누르면 사진, 하트, 문의 글이 그 옵션의 것으로 바뀐다 */
+const optPick=p=>{const o=optsOf(p);return o.length<2?'':`<div class="opt" role="group" aria-label="옵션 고르기"><p><b>${num(o.length)}가지</b> 중에서 골라 주세요</p><div>${o.map((x,i)=>`<button data-opt="${esc(x.id)}" aria-pressed="${x===p}" aria-label="옵션 ${i+1}">${x.photos[0]?`<img src="${esc(small(x.photos[0]))}" data-full="${esc(photo(x.photos[0]))}" alt="" loading="lazy">`:art(kind(x.category||''),'#bfae95')}</button>`).join('')}</div></div>`};
+function optGo(id){const at=$('#dlg').scrollTop,was=$('#dlg .opt>div').scrollTop;detail(id);$('#dlg').scrollTop=at;$('#dlg .opt>div').scrollTop=was;$('#dlg .opt [aria-pressed=true]').focus({preventScroll:true})}
 function detail(id){
   const p=itemOf(id);if(!p)return;
   // 링크(/p/품목 번호)를 함께 보내면 카카오톡이 상품 이름과 사진을 미리보기로 붙인다. 그 주소는 shop/netlify/edge-functions/item.js가 답한다
   const text=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 문의드려요.\n${CONFIG.SITE}/p/${encodeURIComponent(p.id)}`;
   $('#dlg')._i=0;
   $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${photoN(p)>1?`<div class="thumbs">${thumbs(p)}</div>`:''}</div>
-  <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><div class="ph"><p class="big">가격 문의</p>${heartBtn(p)}</div>${p.desc?`<p>${esc(p.desc)}</p>`:''}
+  <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><div class="ph"><p class="big">가격 문의</p>${heartBtn(p)}</div>${optPick(p)}${p.desc?`<p>${esc(p.desc)}</p>`:''}
   ${p.category?`<dl><dt>분류</dt><dd>${esc(p.category)}</dd></dl>`:''}
   <div class="askbox"><p class="fine">${CAT.chat?'버튼을 누르면 아래 글이 복사돼요. 카카오톡 채팅방에 붙여넣어 보내주세요.':'아래 글을 복사해 주문하시던 채널로 보내주세요.'}</p><p class="asktx" id="askTx">${esc(text)}</p></div>
   <button class="btn" id="copy">${CAT.chat?'이 상품 문의하기':'문의 글 복사하기'}</button>
   <button class="btn line" data-add="${esc(p.id)}"></button>
   <button class="btn line" id="close">닫기</button></div></div>`;
-  $('#dlg')._p=p;hearts();bagMarks();$('#dlg').showModal();
+  $('#dlg')._p=p;hearts();bagMarks();if(!$('#dlg').open)$('#dlg').showModal();
   if(photoN(p)>p.photos.length)photosOf(p).catch(()=>{}).then(()=>{ // 받지 못하면 빈칸을 걷고 대표 사진만 보인다. 다시 열면 다시 받는다
     const t=$('#dlg .thumbs');if($('#dlg')._p!==p||!t)return;
     if(p.photos.length>1)t.innerHTML=thumbs(p);else t.remove();
@@ -431,6 +446,7 @@ document.addEventListener('click',e=>{
   else if(b.id==='goHome'){toHome();find();$('#listTop').scrollIntoView()}
   else if(d.page!=null){F.page=+d.page;find();toList();$('.pages [aria-current]')?.focus({preventScroll:true})}
   else if(d.item!=null)detail(d.item);
+  else if(d.opt!=null)optGo(d.opt);
   else if(d.like!=null)like(d.like);
   else if(d.add!=null)bagToggle(d.add);
   else if(d.out!=null){bagSet(BAG.filter(x=>x!==d.out));$('#bagAsk,#bagClose')?.focus()}

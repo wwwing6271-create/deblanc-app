@@ -191,3 +191,12 @@ header .wrap{grid-template-columns:minmax(0,1fr);gap:0;padding-block:10px 12px}h
 .rt :is(ul,ol){margin:8px 0;padding-left:1.5em}.rt ul{list-style:disc}.rt ol{list-style:decimal}.rt li{padding-left:.2em}.rt li::marker{color:var(--gold)}.rt hr{height:1px;margin:30px 0;border:0;background:var(--sand2)}
 .rt a{color:inherit;text-decoration-color:var(--gold);text-underline-offset:4px}.nt .rt img{display:inline-block;margin:10px 0;vertical-align:top}.rt img[data-w="40"]{width:40%}.rt img[data-w="70"]{width:70%}
 .rt span[style*="font-size"],.rt font[style*="font-size"]{line-height:1.5}
+/* 같은 상품 묶음: 카드의 옵션 표시와 상품 창의 옵션 고르기 */
+.item .pic .ops{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:4px}
+.item .pic .ops img{width:34px;height:34px;aspect-ratio:1;object-fit:cover;border:1px solid #fff;border-radius:2px;transition:none}.item .open:hover .pic .ops img{transform:none}
+.ops i{padding:0 9px;font-style:normal;font-size:13px;line-height:34px;background:rgba(255,255,255,.92);border-radius:2px;color:var(--ink);white-space:nowrap}
+.opt{border-top:1px solid var(--line);padding-top:14px}.opt p{font-size:15px;color:var(--ink2);margin:0 0 10px}.opt p b{color:var(--ink);font-weight:600}
+.opt>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;max-height:236px;overflow-y:auto;padding:2px}
+.opt button{padding:0;border:1px solid var(--line);background:#efe9df;aspect-ratio:1;overflow:hidden}.opt button :is(img,svg){display:block;width:100%;height:100%;object-fit:cover}
+.opt [aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+@media(max-width:640px){.item .pic .ops{left:6px;bottom:6px}.item .pic .ops img{width:28px;height:28px}.ops i{line-height:28px;padding:0 7px;font-size:12px}.ops img:nth-of-type(3){display:none}}
