@@ -13,7 +13,7 @@ const CONFIGURED=typeof CONFIG==='object'&&/^https:\/\/.+/.test(CONFIG.SUPABASE_
 const NET_WAIT={photo:90000,etc:60000};
 const netFetch=(u,o={})=>{const t=AbortSignal.timeout(String(u?.url||u).includes('/storage/')?NET_WAIT.photo:NET_WAIT.etc);return fetch(u,{...o,signal:o.signal?AbortSignal.any([o.signal,t]):t})};
 const SB=CONFIGURED?supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY,{auth:{storage:window.localStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false},global:{fetch:netFetch}}):null;
-let CLOUD={uid:null,email:'',version:0,exists:false,timer:null,saving:false,pending:false,lastSaved:null,error:null};
+let CLOUD={uid:null,email:'',version:0,exists:false,timer:null,saving:false,pending:false,lastSaved:null,error:null,stale:false,rev:null,at:null,itemsStr:null};
 
 /* ---------- 화면 전환 ---------- */
 function authView(html){document.body.classList.add('locked');$('#auth').innerHTML=`<div class="auth-box"><div class="auth-brand"><div class="logo">DEBLANC</div><div class="tag">Sales &amp; Delivery</div></div>${html}</div>`}
@@ -25,6 +25,7 @@ async function boot(){
   if(location.protocol==='file:')return startPreview();
   if(!CONFIGURED){authView(`<p class="auth-note">아직 클라우드 연결 설정이 안 되어 있어요.<br><b>app/js/config.js</b>에 Supabase 주소와 키를 넣어주세요.</p>`);return}
   const{data:{session}}=await SB.auth.getSession();
+  if(!session||loginExpired())await itemsForget();
   if(session&&loginExpired()){await SB.auth.signOut().catch(()=>{});localStorage.removeItem(LOGIN_AT_KEY);showLogin();return}
   if(session)await afterPassword();else showLogin();
 }
@@ -102,47 +103,107 @@ async function doEnroll(e,factorId){
 }
 
 /* ---------- 앱 진입 · 데이터 불러오기 ---------- */
+/* 자료는 서버에 한 덩어리로 있고 대부분이 품목이다. 그래서 두 번에 나눠 받는다.
+   1) 수주·고객·고정비·설정만 먼저 받아 화면을 띄운다.
+   2) 품목은 이 브라우저에 둔 것이 서버와 같으면 그대로 쓰고, 다르면 그때 받는다.
+   품목이 다 오기 전(CLOUD.stale)에는 화면을 볼 수만 있고 저장은 하지 않는다. 덜 받은 자료가 서버를 덮어쓰면 안 되기 때문이다. */
 async function enterApp(){
-  const{data:{user}}=await SB.auth.getUser();
+  const{data:{session}}=await SB.auth.getSession(),user=session?.user;
   if(!user){showLogin();return}
   CLOUD.uid=user.id;CLOUD.email=user.email;
   authView(`<p class="auth-note muted">불러오는 중...</p>`);
-  const ok=await fetchData();
+  let painted=false;
+  const show=()=>{document.body.classList.remove('locked');$('#auth').innerHTML='';renderNav();renderBackupNote();renderCloudNote();render()};
+  const ok=await fetchData(()=>{painted=true;CLOUD.stale=true;itemsWait('품목을 받는 중이에요. 다 받으면 누를 수 있어요.');show()});
+  if(!ok&&painted){itemsWait('품목을 받지 못했어요. <button class="sm" onclick="location.reload()">다시 시도</button>');return}
   if(!ok){authView(`<p class="auth-note neg">데이터를 열 권한이 없어요.<br><span class="muted">관리자 계정으로 등록되어 있는지 확인해주세요.</span></p><p class="auth-foot"><a href="#" onclick="logout();return false">로그아웃</a></p>`);return}
-  document.body.classList.remove('locked');$('#auth').innerHTML='';
+  CLOUD.stale=false;itemsWait('');show();
   if(!loginAt())localStorage.setItem(LOGIN_AT_KEY,String(Date.now()));
-  renderNav();renderBackupNote();renderCloudNote();render();startIdle();startSync();
+  startIdle();startSync();
   if(BRAND_FIXED){toast(`브랜드 이름 ${BRAND_FIXED}건을 대표 이름으로 맞췄어요`);BRAND_FIXED=0;save()}
   bulkRestore();
 }
-async function fetchData(){
-  const{data,error}=await SB.from('app_data').select('data,version').eq('id','main').maybeSingle();
+function itemsWait(html){
+  ['#main','#jvFab','#backupNote','#cartBar'].forEach(q=>{const el=$(q);if(el)el.inert=!!html});
+  let b=$('#loadBar');if(!html){b?.remove();return}
+  if(!b){b=document.createElement('div');b.id='loadBar';b.setAttribute('role','status');document.body.appendChild(b)}
+  b.innerHTML=html;
+}
+/* 품목을 뺀 나머지. 자료의 맨 위 칸을 새로 만들면 FULL_KEYS와 여기에 함께 넣는다(모르는 칸이 있으면 나눠 받지 않고 통째로 받는다). */
+const FULL_KEYS=['customers','items','orders','costs','settings','trash','savedAt','itemsMark'],TRASH_KEYS=['orders','customers','items','costs'];
+const PARTS='version,updated_at,mark:data->itemsMark,customers:data->customers,orders:data->orders,costs:data->costs,settings:data->settings,savedAt:data->savedAt,tOrders:data->trash->orders,tCustomers:data->trash->customers,tCosts:data->trash->costs';
+const plainKeys=d=>Object.keys(d).every(k=>FULL_KEYS.includes(k))&&Object.keys(d.trash||{}).every(k=>TRASH_KEYS.includes(k));
+const itemsOf=d=>JSON.stringify([d.items||[],d.trash?.items||[]]);
+/* 품목 표시(itemsMark): 품목이 바뀔 때마다 새 번호(rev)를 붙인다. v는 그 표시를 적은 저장의 version이라,
+   표시를 모르는 옛 화면이 저장하면 v가 어긋나 품목을 다시 받게 된다. */
+const markOk=(m,version)=>!!m?.rev&&m.ok===true&&m.v===version;
+function useData(d,version){DB=normalize(d);applyCodes();applyShip(Object.values(SYNC.rows));CLOUD.version=version;CLOUD.exists=true}
+async function fetchData(paint){
+  const[{data:s,error},kept]=await Promise.all([SB.from('app_data').select(PARTS).eq('id','main').maybeSingle(),CLOUD.itemsStr?null:itemsRead()]);
   if(error)return false;
-  // 관리자가 아니면 RLS 때문에 행이 안 보이고, 쓰기도 막힌다 → 권한 확인
-  const{data:adm,error:e2}=await SB.rpc('is_admin');
-  if(e2||!adm)return false;
-  if(data){DB=normalize(data.data);applyCodes();applyShip(Object.values(SYNC.rows));CLOUD.version=data.version;CLOUD.exists=true}
-  else{DB=blankDB();applyCodes();CLOUD.version=0;CLOUD.exists=false}
+  if(!s){
+    // 관리자가 아니면 RLS 때문에 행이 안 보이고, 쓰기도 막힌다 → 권한 확인
+    const{data:adm,error:e2}=await SB.rpc('is_admin');
+    if(e2||!adm)return false;
+    DB=blankDB();applyCodes();CLOUD.version=0;CLOUD.exists=false;return true;
+  }
+  const held=CLOUD.itemsStr?{rev:CLOUD.rev,at:CLOUD.at,str:CLOUD.itemsStr}:kept,good=markOk(s.mark,s.version);
+  const rest=([items,trash])=>({customers:s.customers||[],items,orders:s.orders||[],costs:s.costs||[],settings:s.settings||{},trash:{orders:s.tOrders||[],customers:s.tCustomers||[],items:trash,costs:s.tCosts||[]},...(s.savedAt?{savedAt:s.savedAt}:{})});
+  if(held?.str&&((held.at&&held.at===s.updated_at)||(good&&held.rev===s.mark.rev))){
+    const rev=good?s.mark.rev:null;
+    useData(rest(JSON.parse(held.str)),s.version);
+    itemsHold(held.str,rev,s.updated_at,held.at!==s.updated_at||held.rev!==rev);
+    return true;
+  }
+  if(paint){useData(rest([[],[]]),s.version);BRAND_FIXED=0;paint()}
+  const{data,error:e3}=await SB.from('app_data').select('data,version,updated_at').eq('id','main').maybeSingle();
+  if(e3||!data)return false;
+  const d=data.data,str=itemsOf(d),ok=plainKeys(d);
+  itemsHold(str,markOk(d.itemsMark,data.version)?d.itemsMark.rev:null,ok?data.updated_at:null);
+  if(!ok)CLOUD.rev=null;
+  useData(d,data.version);
   return true;
 }
 
+/* ---------- 품목을 이 브라우저에 두기 ----------
+   품목만 두고 고객·수주는 두지 않는다. 로그아웃하거나 로그인이 끝나면 지운다. */
+let ITEMS_DB=null;
+const itemsDb=()=>ITEMS_DB||=new Promise((ok,no)=>{const q=indexedDB.open('deblanc_items',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+/* 브라우저 저장소가 막혔거나 답이 없으면 기다리지 않고 없는 것으로 본다 */
+async function itemsTx(mode,fn){
+  try{return await Promise.race([itemsDb().then(db=>new Promise((ok,no)=>{const t=db.transaction('kv',mode),q=fn(t.objectStore('kv'));t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>no(t.error)})),new Promise(r=>setTimeout(r,3000,null))])}catch(e){return null}
+}
+const itemsRead=()=>itemsTx('readonly',s=>s.get('items'));
+const itemsForget=()=>{CLOUD.itemsStr=CLOUD.rev=CLOUD.at=null;return itemsTx('readwrite',s=>s.clear())};
+/* 지금 서버에 있는 품목으로 기억한다 */
+function itemsHold(str,rev,at,write=true){
+  CLOUD.itemsStr=str;CLOUD.rev=rev;CLOUD.at=at;
+  if(write)itemsTx('readwrite',s=>s.put({str,rev,at},'items'));
+}
+/* 보내기 직전에 표시를 새로 적는다. 품목이 그대로면 번호도 그대로라 다른 기기가 품목을 다시 받지 않는다. */
+function itemsStamp(version){
+  const str=itemsOf(DB);
+  if(str!==CLOUD.itemsStr||!CLOUD.rev){CLOUD.itemsStr=str;CLOUD.rev=uid();CLOUD.at=null}
+  DB.itemsMark={rev:CLOUD.rev,v:version,ok:plainKeys(DB)};
+}
+
 /* ---------- 저장 ---------- */
-function cloudSave(){if(PREVIEW)return;if(!CLOUD.uid)return;CLOUD.pending=true;renderCloudNote();clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(pushData,700)}
+function cloudSave(){if(PREVIEW)return;if(!CLOUD.uid||CLOUD.stale)return;CLOUD.pending=true;renderCloudNote();clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(pushData,700)}
 async function pushData(){
   if(CLOUD.saving){CLOUD.timer=setTimeout(pushData,500);return}
   CLOUD.saving=true;CLOUD.pending=false;CLOUD.error=null;renderCloudNote();
-  let res;
+  let res;itemsStamp(CLOUD.exists?CLOUD.version+1:1);const sent=[CLOUD.itemsStr,CLOUD.rev];
   if(!CLOUD.exists){
-    res=await SB.from('app_data').insert({id:'main',data:DB,version:1,updated_by:CLOUD.uid}).select('version').maybeSingle();
+    res=await SB.from('app_data').insert({id:'main',data:DB,version:1,updated_by:CLOUD.uid}).select('version,updated_at').maybeSingle();
     if(!res.error){CLOUD.exists=true;CLOUD.version=1}
   }else{
-    res=await SB.from('app_data').update({data:DB,version:CLOUD.version+1,updated_by:CLOUD.uid}).eq('id','main').eq('version',CLOUD.version).select('version').maybeSingle();
+    res=await SB.from('app_data').update({data:DB,version:CLOUD.version+1,updated_by:CLOUD.uid}).eq('id','main').eq('version',CLOUD.version).select('version,updated_at').maybeSingle();
     if(!res.error&&!res.data){CLOUD.saving=false;return conflict()}
     if(!res.error)CLOUD.version=res.data.version;
   }
   CLOUD.saving=false;
   if(res.error){CLOUD.error=res.error.message;if(/JWT|session|aal/i.test(res.error.message))return sessionExpired()}
-  else{CLOUD.lastSaved=new Date();CLOUD.saves=(CLOUD.saves||0)+1}
+  else{CLOUD.lastSaved=new Date();CLOUD.saves=(CLOUD.saves||0)+1;itemsHold(...sent,res.data?.updated_at||null)}
   renderCloudNote();
 }
 async function conflict(){
@@ -161,7 +222,7 @@ function renderCloudNote(){
 window.addEventListener('beforeunload',e=>{if(CLOUD.pending||CLOUD.saving){e.preventDefault();e.returnValue=''}});
 // 다른 기기에서 바뀐 내용 반영: 창으로 돌아올 때 확인
 window.addEventListener('focus',async()=>{
-  if(!CLOUD.uid||CLOUD.pending||CLOUD.saving||$('#modalBg').classList.contains('on'))return;
+  if(!CLOUD.uid||CLOUD.stale||CLOUD.pending||CLOUD.saving||$('#modalBg').classList.contains('on'))return;
   const{data}=await SB.from('app_data').select('version').eq('id','main').maybeSingle();
   if(data&&data.version!==CLOUD.version){await fetchData();renderNav();render();toast('다른 기기에서 바뀐 내용을 불러왔어요')}
 });
@@ -169,7 +230,7 @@ window.addEventListener('focus',async()=>{
 /* ---------- 로그아웃 · 자동 로그아웃 ---------- */
 async function logout(){
   if(CLOUD.pending||CLOUD.saving){clearTimeout(CLOUD.timer);await pushData()}
-  await SB.auth.signOut();sessionStorage.clear();localStorage.removeItem(LOGIN_AT_KEY);DB=blankDB();CLOUD.uid=null;location.hash='';location.reload();
+  await SB.auth.signOut();await itemsForget();sessionStorage.clear();localStorage.removeItem(LOGIN_AT_KEY);DB=blankDB();CLOUD.uid=null;location.hash='';location.reload();
 }
 function sessionExpired(){alert('로그인이 만료되었어요. 다시 로그인해주세요.');logout()}
 let IDLE_T=null;
