@@ -35,13 +35,13 @@ const nameKey=x=>lc(nfc(x.name));
 const nameMap=list=>{const m=new Map();list.forEach(x=>{const k=nameKey(x);m.has(k)?m.get(k).push(x):m.set(k,[x])});return m};
 let BULK_IX=null;
 function bulkIx(){
-  if(!BULK_IX){BULK_IX={items:nameMap(DB.items),src:new Set(DB.items.map(i=>i.src).filter(Boolean)),rows:nameMap(BULK.rows)};queueMicrotask(()=>BULK_IX=null)}
+  if(!BULK_IX){BULK_IX={items:nameMap(DB.items),src:new Map(DB.items.filter(i=>i.src).map(i=>[i.src,i.id])),rows:nameMap(BULK.rows)};queueMicrotask(()=>BULK_IX=null)}
   return BULK_IX;
 }
-/* 이미 있는 품목인지: 같은 폴더에서 등록했거나(이름을 고쳤어도), 이름이 같은 품목 */
-const bulkSame=r=>!!(r.src&&bulkIx().src.has(r.src))||(bulkIx().items.get(nameKey(r))||[]).some(i=>sameItem(i,r));
+/* 이미 있는 품목인지: 같은 폴더에서 등록했거나(이름을 고쳤어도), 이름이 같은 품목. 이 상품 자신(저장만 남은 것)은 빼고 본다. */
+const bulkSame=r=>!!(r.src&&bulkIx().src.has(r.src)&&bulkIx().src.get(r.src)!==r.id)||(bulkIx().items.get(nameKey(r))||[]).some(i=>i.id!==r.id&&sameItem(i,r));
 /* 이름 끝 괄호 숫자를 빼면 등록된 품목이나 함께 등록할 다른 상품과 이름이 같아지는지 */
-const bulkTailClash=r=>{const t={name:cutTail(r.name),brand:r.brand};return bulkSame(t)||(bulkIx().rows.get(nameKey(t))||[]).some(x=>x!==r&&x.on&&sameItem(x,t))};
+const bulkTailClash=r=>{const t={id:r.id,name:cutTail(r.name),brand:r.brand};return bulkSame(t)||(bulkIx().rows.get(nameKey(t))||[]).some(x=>x!==r&&x.on&&sameItem(x,t))};
 /* 폴더 이름에 붙은 "(1)" 같은 숫자를 올리기 전에 뺀다. 이름이 겹치게 되는 상품은 구별할 수 있게 숫자를 남긴다. */
 function bulkTail(){
   const todo=BULK.rows.filter(r=>r.on&&hasTail(r.name)),was=new Map(todo.map(r=>[r,r.name])),keep=[],cut=[];
@@ -142,15 +142,17 @@ async function bulkSave(){
   for(const v of new Set(todo.map(r=>r.brand))){const name=askBrand(v);if(name===null)return;todo.forEach(r=>{if(r.brand===v)r.brand=name})}
   BULK_BUSY=true;Object.assign(b,{msg:'',msgOk:false,keep:true,halt:false});b.rows.forEach(r=>r.err='');bulkProg('');renderBulk();
   const queue=[...todo],ready=[],tries=new Map(),now=new Set(),N=n=>n.toLocaleString('ko-KR');
-  let stop='',saved=0,skipped=0,fails=0,lost=0,last=Date.now(),flushing=null,awake=null;
+  let stop='',saved=0,skipped=0,fails=0,lost=0,last=Date.now(),flushing=null,awake=null,again=0;
   navigator.wakeLock?.request('screen').then(w=>{awake=w;if(!BULK_BUSY)w.release()}).catch(()=>{}); // 올리는 동안 PC 화면이 저절로 꺼져 잠들지 않게
-  const show=(t='')=>bulkProg(`${N(todo.length)}개 중 ${N(saved+ready.length)}개 끝 · 저장됨 ${N(saved)}개${t||(now.size?` · 올리는 중: ${[...now].map(r=>r.name).join(', ')}`:'')}`);
+  const show=(t='')=>bulkProg(`${again?`저장이 늦어지고 있어요: ${b.why}. 사진은 계속 올리면서 저장도 다시 해요. · `:''}`+`${N(todo.length)}개 중 ${N(saved+ready.length)}개 끝 · 저장됨 ${N(saved)}개${t||(now.size?` · 올리는 중: ${[...now].map(r=>r.name).join(', ')}`:'')}`);
   /* 끝난 상품을 모아 서버에 저장하고 목록에서 뺀다. 한 번에 하나씩만 한다. */
   const flush=async()=>{
     while(flushing)await flushing;
     const take=ready.slice();if(!take.length)return true;last=Date.now();
-    flushing=bulkCommit(take.map(x=>x.item)).catch(()=>false);const ok=await flushing;flushing=null;
+    flushing=bulkCommit(take.map(x=>x.item),w=>b.why=w).catch(()=>false);const ok=await flushing;flushing=null;
+    if(!ok&&!b.why)b.why=saveWhy();again=ok?0:Date.now()+BULK_T.again;
     if(ok){ready.splice(0,take.length);saved+=take.length;const ids=new Set(take.map(x=>x.r));b.rows=b.rows.filter(r=>!ids.has(r));ids.forEach(r=>$('#blkR_'+r.id)?.remove());show()}
+    else show();
     return ok;
   };
   const work=async()=>{
@@ -171,14 +173,14 @@ async function bulkSave(){
       skipped+=bad.length;
       const item={id:r.id,createdAt:todayStr(),src:r.src,name:r.name,brand:r.brand,category:r.category,cost:0,supplier:r.supplier,memo:'',auto:false,pub:r.pub?'Y':'N',lead:r.lead,pubDesc:'',photos,...(r.pub?{pubAt:nowStamp()}:{}),best:r.best?'Y':'N',...(r.best?{bestAt:nowStamp()}:{})};
       ready.push({r,item});bulkLogAdd(item);show();
-      if(!flushing&&(ready.length>=BULK_T.every||Date.now()-last>BULK_T.ms))await flush();
+      if(!flushing&&Date.now()>again&&(ready.length>=BULK_T.every||Date.now()-last>BULK_T.ms))await flush();
     }
   };
   let ok=false;
   try{await Promise.all([work(),work()]);show(' · 저장하는 중');ok=await flush()}catch(e){stop=stop||e.message}
-  finally{BULK_BUSY=false;awake?.release().catch(()=>{})}
+  finally{BULK_BUSY=false;shopRefresh();awake?.release().catch(()=>{})}
   if(!ok)ready.forEach(({r})=>r.err='사진은 올렸고 저장만 남았어요');
-  const text=[saved?`${N(saved)}개 상품을 등록했어요.`:'',!ok&&ready.length?`${N(ready.length)}개는 인터넷 문제로 저장을 마치지 못했어요. 이 브라우저에 적어 두었으니 다시 등록을 누르거나, 관리 사이트를 다시 열면 저장돼요.`:'',
+  const text=[saved?`${N(saved)}개 상품을 등록했어요.`:'',!ok&&ready.length?`${N(ready.length)}개는 사진은 다 올렸지만 저장을 마치지 못했어요. 까닭: ${b.why||saveWhy()}. ${bulkLogged(ready.map(x=>x.item))?'이 브라우저에 적어 두었으니 다시 등록을 누르거나, 관리 사이트를 다시 열면 저장돼요.':'이 창을 닫지 말고 다시 등록을 눌러 주세요. 닫으면 이 상품들은 처음부터 올려야 해요.'}`:'',
     skipped?`열 수 없는 사진 ${N(skipped)}장은 뺐어요.`:'',lost?`${N(lost)}개는 올리지 못해 남겨 두었어요.`:'',stop?(NO_RIGHT.test(stop)?'로그인이 풀려서 멈췄어요. 새로고침해서 다시 로그인한 뒤 같은 폴더를 골라 주세요.':`연결이 계속 안 돼서 멈췄어요(${stop}). 인터넷을 확인하고 다시 등록을 눌러 주세요.`):b.halt?'나머지는 등록을 누르면 이어서 올려요.':''].filter(Boolean).join(' ');
   if(ok&&!stop&&!lost&&!b.halt)b.keep=false;
   if(ok&&!stop&&!lost&&!skipped&&!b.halt){if($('#blk'))closeModal();toast(text)}
@@ -187,28 +189,33 @@ async function bulkSave(){
 }
 function bulkHalt(){BULK.halt=true;renderBulk()}
 /* every개나 ms마다 서버에 저장. 잇따라 giveUp번 실패하면 멈춘다(쉬는 시간이 점점 늘어 10분쯤 버틴다). */
-const BULK_T={every:50,ms:180000,rest:5000,giveUp:16};
+const BULK_T={again:60000,every:50,ms:180000,rest:5000,giveUp:16};
 
 /* 사진은 다 올렸지만 아직 서버에 저장하지 못한 상품을 이 브라우저에 적어 둔다 */
 const BULK_LOG='dbl_bulk_ready';
 const bulkLog=()=>{try{return JSON.parse(localStorage.getItem(BULK_LOG))||[]}catch(e){return[]}};
 const bulkLogPut=l=>{try{l.length?localStorage.setItem(BULK_LOG,JSON.stringify(l)):localStorage.removeItem(BULK_LOG)}catch(e){}};
 const bulkLogAdd=item=>{if(!PREVIEW)bulkLogPut([...bulkLog().filter(x=>x.id!==item.id),item])};
+/* 이 상품들이 정말 적혀 있는지(브라우저 저장 공간이 꽉 차면 못 적는다) */
+const bulkLogged=l=>{const s=new Set(bulkLog().map(i=>i.id));return l.every(i=>s.has(i.id))};
 /* 상품들을 품목에 넣고 서버에 저장될 때까지 확인한다. 다른 기기와 부딪히거나 잠깐 끊기면 다시 한다. 저장되면 true. */
-async function bulkCommit(items){
+async function bulkCommit(items,why=()=>{}){
   const missing=()=>{const have=new Set([...DB.items,...DB.trash.items].map(i=>i.id));return items.filter(i=>!have.has(i.id))};
   const add=()=>{const l=missing();
     l.forEach(i=>{if(i.brand&&!brandCode(i.brand))codeList('brand').push({name:i.brand,alias:'',use:true});addCode('supplier',i.supplier);addCode('category',i.category);DB.items.push(i)});
     return l.length;
   };
   if(PREVIEW){add();return true}
+  const done=()=>{const ids=new Set(items.map(i=>i.id));bulkLogPut(bulkLog().filter(i=>!ids.has(i.id)));return true};
   for(let n=0,sent=false;n<4;n++){
     if(n)await new Promise(r=>setTimeout(r,BULK_T.rest*n));
-    await bulkFresh();
-    const was=CLOUD.saves||0;
+    const fresh=await bulkFresh(),was=CLOUD.saves||0;
+    // 답은 못 받았지만 서버에는 이미 저장된 때: 방금 받은 자료에 다 들어 있으면 또 보내지 않는다
+    if(fresh&&sent&&!missing().length){CLOUD.error=null;renderCloudNote();return done()}
     if(add()||sent||CLOUD.error){save();sent=true}
     for(let t=Date.now();(CLOUD.pending||CLOUD.saving)&&Date.now()-t<NET_WAIT.etc*2;)await new Promise(r=>setTimeout(r,200));
-    if((!sent||(CLOUD.saves||0)>was)&&!CLOUD.pending&&!CLOUD.saving&&!CLOUD.error&&!missing().length){const ids=new Set(items.map(i=>i.id));bulkLogPut(bulkLog().filter(i=>!ids.has(i.id)));return true}
+    if((!sent||(CLOUD.saves||0)>was)&&!CLOUD.pending&&!CLOUD.saving&&!CLOUD.error&&!missing().length)return done();
+    why(CLOUD.pending||CLOUD.saving?'서버가 저장을 제때 끝내지 못했어요':saveWhy());
   }
   return false;
 }
@@ -218,12 +225,12 @@ async function bulkRestore(){
   const had=new Set([...DB.items,...DB.trash.items].map(i=>i.id)),n=l.filter(i=>!had.has(i.id)).length;
   if(await bulkCommit(l)&&n){toast(`지난번에 올리다 만 상품 ${n}개를 저장했어요`);if(canRedraw())render()}
 }
-/* 사진을 올리는 몇 분 사이 다른 기기에서 저장했으면, 저장이 부딪혀 방금 올린 상품이 사라지지 않게 먼저 받아 온다. */
+/* 사진을 올리는 몇 분 사이 다른 기기에서 저장했으면, 저장이 부딪혀 방금 올린 상품이 사라지지 않게 먼저 받아 온다. 새로 받았으면 true. */
 async function bulkFresh(){
   if(PREVIEW)return;
   for(let i=0;i<40&&(CLOUD.pending||CLOUD.saving);i++)await new Promise(r=>setTimeout(r,250));
   if(CLOUD.pending||CLOUD.saving)return;
   const{data}=await SB.from('app_data').select('version').eq('id','main').maybeSingle();
-  if(data&&data.version!==CLOUD.version)await fetchData();
+  return!!data&&data.version!==CLOUD.version&&await fetchData();
 }
 window.addEventListener('beforeunload',e=>{if(BULK_BUSY){e.preventDefault();e.returnValue=''}});

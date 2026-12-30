@@ -208,7 +208,7 @@ function changesOf(now){
 }
 /* 고객용 사이트가 빨리 읽도록 서버에 미리 뽑아 두게 한다. 저장과 따로 하고, 실패해도 고객용 사이트는 원래 자료를 읽으므로 괜찮다 */
 let REFRESH_T=0;
-function shopRefresh(wait=400){if(PREVIEW||CLOUD.noRefresh)return;clearTimeout(REFRESH_T);REFRESH_T=setTimeout(async()=>{
+function shopRefresh(wait=400){if(PREVIEW||CLOUD.noRefresh||BULK_BUSY)return;clearTimeout(REFRESH_T);REFRESH_T=setTimeout(async()=>{
   const{error}=await SB.rpc('shop_refresh');if(error?.code==='PGRST202')CLOUD.noRefresh=true},wait)}
 
 /* ---------- 저장 ---------- */
@@ -234,7 +234,7 @@ async function pushData(){
     if(!res.error)CLOUD.version=res.data.version;
   }
   CLOUD.saving=false;
-  if(res.error){CLOUD.base=null;CLOUD.error=res.error.message;if(/JWT|session|aal/i.test(res.error.message))return sessionExpired()}
+  if(res.error){CLOUD.error=res.error.message||'오류';if(/JWT|session|aal/i.test(res.error.message))return sessionExpired()}
   else{CLOUD.lastSaved=new Date();CLOUD.saves=(CLOUD.saves||0)+1;itemsHold(...sent,res.data?.updated_at||null);CLOUD.base=plainKeys(DB)?now:null;shopRefresh()}
   renderCloudNote();
 }
@@ -243,9 +243,16 @@ async function conflict(){
   else alert('다른 기기(휴대폰 등)에서 먼저 바뀐 내용이 있어요.\n최신 내용을 다시 불러옵니다. 방금 입력한 내용은 다시 한 번 입력해주세요.');
   await fetchData();renderNav();render();renderCloudNote();
 }
+/* 저장하지 못한 까닭을 쉬운 말로 */
+function saveWhy(m=CLOUD.error){
+  if(!m)return'다른 기기에서 저장한 내용과 겹쳤어요';
+  if(/statement timeout|timed? ?out|aborted/i.test(m))return'서버가 저장을 제때 끝내지 못했어요';
+  if(/failed to fetch|networkerror|load failed/i.test(m))return'인터넷 연결이 끊겼어요';
+  return`서버가 저장을 받지 않았어요(${m})`;
+}
 function renderCloudNote(){
   const el=$('#fileNote');if(!el)return;
-  if(CLOUD.error)el.innerHTML=`<button class="sm danger" onclick="pushData()">저장 실패 · 다시 시도</button>`;
+  if(CLOUD.error)el.innerHTML=`<button class="sm danger" title="${esc(saveWhy())}" onclick="pushData()">저장 실패 · 다시 시도</button>`;
   else if(CLOUD.saving||CLOUD.pending)el.innerHTML='<span class="cloud-st">저장 중…</span>';
   else if(CLOUD.lastSaved)el.innerHTML=`<span class="cloud-st ok">클라우드에 저장됨 · ${CLOUD.lastSaved.toTimeString().slice(0,5)}</span>`;
   else el.innerHTML='<span class="cloud-st ok">클라우드 연결됨</span>';
