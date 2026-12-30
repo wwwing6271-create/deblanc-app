@@ -42,7 +42,8 @@ function ewsBadge(o){
 }
 const lastContact=o=>(o.history||[]).slice(-1)[0];
 
-/* 삭제는 완전삭제가 아니라 삭제 표시(deleted:'Y')를 붙여 DB.trash로 옮긴다. 검색에서 '삭제 여부'로 다시 볼 수 있고 복원할 수 있다. */
+/* 삭제는 완전삭제가 아니라 삭제 표시(deleted:'Y')를 붙여 DB.trash로 옮긴다. 검색에서 '삭제 여부'로 다시 볼 수 있고 복원할 수 있다.
+   품목만은 삭제된 목록에서 한 번 더 삭제하면 완전히 지운다(purge.js). */
 const nowStamp=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,19);
 const KIND_NAME={orders:'수주',customers:'고객',items:'품목',costs:'고정비'};
 const inTrash=(kind,id)=>DB.trash[kind].find(x=>x.id===id);
@@ -61,5 +62,5 @@ function trashModal(kind,id){
   openModal(`<h2>삭제된 ${KIND_NAME[kind]} <button onclick="closeModal()">닫기</button></h2>
   ${detailGrid([...rows,['삭제 여부','<span class="badge b-crit">Y</span>'],['삭제한 때',esc((x.deletedAt||'').replace('T',' ').slice(0,16))],['삭제한 사람',esc(x.deletedBy||'-')]])}
   <div class="hint">삭제된 자료는 대시보드·납기 EWS·집계에서 빠져요. 복원하면 다시 원래대로 쓰여요.</div>
-  <div class="foot"><button onclick="closeModal()">닫기</button><button class="primary" onclick="restoreItem('${kind}','${id}');save();closeModal();toast('복원했어요');render()">복원</button></div>`);
+  <div class="foot">${kind==='items'?`<button class="danger" onclick="purgeItems(['${id}'])">영구 삭제</button><div class="grow"></div>`:''}<button onclick="closeModal()">닫기</button><button class="primary" onclick="restoreItem('${kind}','${id}');save();closeModal();toast('복원했어요');render()">복원</button></div>`);
 }

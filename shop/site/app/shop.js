@@ -1,4 +1,4 @@
-/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql, 베스트는 setup/7_베스트_설정.sql, 공지는 setup/8_공지_설정.sql, 빠른 목록은 setup/9_빠른목록_설정.sql, 첫 화면 한 번에 받기는 setup/10_속도_설정.sql */
+/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql, 베스트는 setup/7_베스트_설정.sql, 공지는 setup/8_공지_설정.sql, 빠른 목록은 setup/9_빠른목록_설정.sql, 첫 화면 한 번에 받기는 setup/11_속도_설정.sql */
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -91,7 +91,7 @@ function setCatalog(c){
   $('#biz').textContent=CAT.biz;$('#biz').hidden=!CAT.biz;
 }
 /* 첫 화면 자료(배너, 공지, 베스트, 브랜드마다 최근 상품)를 한 번에 받은 것. early.js가 먼저 불러 둔다.
-   서버 설정(setup/10) 전이거나 받지 못하면 null이고, 그때는 예전처럼 하나씩 부른다 */
+   서버 설정(setup/11) 전이거나 받지 못하면 null이고, 그때는 예전처럼 하나씩 부른다 */
 const HOME=(window.EARLY?.home||Promise.reject()).catch(()=>null);
 /* 전체 목록은 첫 화면의 사진이 다 나온 뒤에 받는다. 손님이 먼저 찾기 시작하면 바로 받는다 */
 let NEED=()=>{};

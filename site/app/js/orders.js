@@ -87,6 +87,7 @@ function saveOrder(){
     if(isVague(l)){delete l.itemId;return} // 같은 이름이 여럿인데 고르지 않은 줄
     if(looseGroup(l)){delete l.itemId;return} // 옵션을 정하지 않고 상품으로만 넣은 줄
     let it=lineItem(l);
+    if(!it&&l.itemId&&old?.lines.some(x=>x.itemId===l.itemId&&lineNm(x)===l.name))return; // 영구 삭제한 품목의 줄. 수주를 고쳐 저장할 때 새 품목으로 되살리지 않는다
     if(!it&&DB.settings.autoRegister){it={id:uid(),name:l.name,brand:l.brand,category:'',cost:l.cost,supplier:l.supplier||'',memo:'',createdAt:todayStr(),auto:true};DB.items.push(it);added++}
     if(it)l.itemId=it.id});
   if(o.id){DB.orders[DB.orders.findIndex(x=>x.id===o.id)]=o}else{o.id=uid();o.no=nextOrderNo(o.date);DB.orders.push(o)}

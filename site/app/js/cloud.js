@@ -121,7 +121,7 @@ async function enterApp(){
   if(!loginAt())localStorage.setItem(LOGIN_AT_KEY,String(Date.now()));
   startIdle();startSync();
   if(BRAND_FIXED){toast(`브랜드 이름 ${BRAND_FIXED}건을 대표 이름으로 맞췄어요`);BRAND_FIXED=0;save()}
-  bulkRestore();
+  bulkRestore().finally(purgePhotos); // 지난번에 다 지우지 못한 사진 파일이 있으면 이어서 지운다
   shopRefresh(3000);lightPhotos();
 }
 function itemsWait(html){
@@ -190,7 +190,7 @@ function itemsStamp(version){
 }
 
 /* ---------- 바뀐 부분만 보내기 ----------
-   base: 지금 서버에 있는 자료를 칸마다 글자로 적어 둔 것. 보낼 때 이것과 달라진 칸만, 품목은 바뀐 품목만 골라 app_save(setup/10_속도_설정.sql)에 보낸다.
+   base: 지금 서버에 있는 자료를 칸마다 글자로 적어 둔 것. 보낼 때 이것과 달라진 칸만, 품목은 바뀐 품목만 골라 app_save(setup/11_속도_설정.sql)에 보낸다.
    서버와 똑같다고 확신할 수 없거나(base가 없음) 서버 설정 전이면 예전처럼 전체를 보낸다. */
 const PART_KEYS=['customers','orders','costs','settings','trash'];
 const baseOf=(d,items)=>({items,...Object.fromEntries(PART_KEYS.map(k=>[k,JSON.stringify(d[k])]))});
