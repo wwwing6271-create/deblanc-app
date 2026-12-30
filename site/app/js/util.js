@@ -43,7 +43,7 @@ function ewsBadge(o){
 const lastContact=o=>(o.history||[]).slice(-1)[0];
 
 /* 삭제는 완전삭제가 아니라 삭제 표시(deleted:'Y')를 붙여 DB.trash로 옮긴다. 검색에서 '삭제 여부'로 다시 볼 수 있고 복원할 수 있다.
-   품목만은 삭제된 목록에서 한 번 더 삭제하면 완전히 지운다(items.js purgeItems). */
+   품목만은 삭제된 목록에서 한 번 더 삭제하면 완전히 지운다(purge.js). */
 const nowStamp=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,19);
 const KIND_NAME={orders:'수주',customers:'고객',items:'품목',costs:'고정비'};
 const inTrash=(kind,id)=>DB.trash[kind].find(x=>x.id===id);

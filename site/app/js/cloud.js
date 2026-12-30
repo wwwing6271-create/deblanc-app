@@ -121,7 +121,7 @@ async function enterApp(){
   if(!loginAt())localStorage.setItem(LOGIN_AT_KEY,String(Date.now()));
   startIdle();startSync();
   if(BRAND_FIXED){toast(`브랜드 이름 ${BRAND_FIXED}건을 대표 이름으로 맞췄어요`);BRAND_FIXED=0;save()}
-  bulkRestore();
+  bulkRestore().finally(purgePhotos); // 지난번에 다 지우지 못한 사진 파일이 있으면 이어서 지운다
 }
 function itemsWait(html){
   ['#main','#jvFab','#backupNote','#cartBar'].forEach(q=>{const el=$(q);if(el)el.inert=!!html});

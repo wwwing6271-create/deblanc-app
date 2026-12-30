@@ -184,13 +184,3 @@ function saveItem(id){
   save();closeModal();render();toast(id?'품목을 수정했어요':'품목을 등록했어요');
 }
 function delItem(id){if(!DB.items.some(x=>x.id===id)){toast('이미 삭제된 품목이에요');return}if(!confirm("품목을 삭제할까요? (이미 입력한 수주 기록은 그대로 남아요)\n삭제한 품목은 '삭제 여부 Y'로 조회해서 복원할 수 있어요."))return;softDelete('items',id);closeModal();save();render()}
-/* 삭제된 품목을 목록에서 완전히 지운다(복원 불가). 사용 중인 품목은 지우지 않는다. 수주에는 이름·금액 사본이 있어 그대로 남는다. */
-function purgeItems(ids){
-  const go=new Set(ids),list=DB.trash.items.filter(x=>go.has(x.id)),n=list.length;
-  if(!n){toast('이미 지워진 품목이에요');return}
-  const gone=new Set(list.map(x=>x.id)),used=DB.orders.filter(o=>o.lines.some(l=>gone.has(l.itemId))).length;
-  if(!confirm(`삭제된 품목 ${n}개를 영구 삭제할까요?\n\n${list.slice(0,5).map(x=>'· '+itemLabel(x)).join('\n')}${n>5?`\n· 외 ${n-5}개`:''}\n\n${used?`이 품목으로 입력한 수주 ${used}건의 기록은 그대로 남아요.\n`:''}영구 삭제하면 되돌리거나 복원할 수 없어요.`))return;
-  DB.trash.items=DB.trash.items.filter(x=>!gone.has(x.id));
-  bulkLogPut(bulkLog().filter(x=>!gone.has(x.id))); // 폴더째 등록 기록에 남아 있으면 다음에 열 때 되살아난다
-  closeModal();save();render();toast(`품목 ${n}개를 영구 삭제했어요`);
-}
