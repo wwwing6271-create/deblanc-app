@@ -1,6 +1,7 @@
 /* ================= 공통코드 관리 =================
    DB.settings.codes = { status, pay, ship, channel, category, supplier, brand, courier }
    - 이름을 바꾸면 이미 입력된 수주·고객·품목의 값도 함께 바뀐다.
+   - 품목 분류는 그 아래 상세분류(subs: 이름 목록)를 가진다. 품목에는 category와 sub 두 값으로 적는다.
    - 쓰고 있는 코드는 삭제 대신 '사용 안 함'으로 숨길 수 있다(기존 자료는 그대로).
 */
 const CODE_GROUPS=[
@@ -9,7 +10,7 @@ const CODE_GROUPS=[
   {k:'ship',label:'배송 구분',desc:'수주가 국내배송인지 해외배송인지 고르는 값이에요. 수주 조회에서도 이 값으로 찾을 수 있어요.'},
   {k:'costcat',label:'고정비 분류',desc:'고정비 화면에서 비용을 나누는 분류예요. 대시보드 손익에서 이 분류로 묶어 보여줘요.'},
   {k:'channel',label:'판매 채널',desc:'수주와 고객의 판매 채널이에요.'},
-  {k:'category',label:'품목 분류',desc:'품목의 분류예요. 품목 화면 검색조건에도 쓰여요.'},
+  {k:'category',label:'품목 분류',desc:'품목의 분류예요. 분류마다 상세분류(예: 의류의 남성의류, 여성의류)를 둘 수 있고, 품목 화면과 고객용 사이트의 검색조건에 쓰여요.'},
   {k:'supplier',label:'공급처',desc:'물건을 가져오는 분(바이어·수입처)이에요. 수주나 품목에 새 공급처를 입력하면 자동으로 추가돼요.'},
   {k:'brand',label:'브랜드',desc:'브랜드마다 대표 이름 하나만 써요. 다른 표기(예: 디올, Dior)로 입력해도 대표 이름(DIOR)으로 저장돼요.'},
   {k:'courier',label:'택배사',desc:'배송조회에 쓰는 택배사예요. 조회 주소의 {no} 자리에 송장번호가 들어가요.'}
@@ -51,6 +52,37 @@ function renameCode(k,from,to){
   }
 }
 
+/* ---------- 상세분류: 품목 분류 하나를 더 나눈 이름 ---------- */
+const subNames=cat=>codeList('category').find(x=>x.name===cat)?.subs||[];
+const subFit=(cat,sub)=>subNames(cat).includes(sub)?sub:''; // 분류를 바꿨을 때 그 분류에 없는 상세분류는 비운다
+const catText=x=>[x.category,x.sub].filter(Boolean).join(' > ');
+/* 선택 칸의 목록. now가 목록에 없어도(공통코드에서 빠진 값) 저장된 값은 보인다 */
+const subOptions=(cat,now='')=>{const l=subNames(cat),all=now&&!l.includes(now)?[...l,now]:l;
+  return`<option value="">${all.length?'정하지 않음':cat?'상세분류 없음':'분류 먼저'}</option>${all.map(n=>`<option value="${esc(n)}" ${n===now?'selected':''}>${esc(n)}</option>`).join('')}`};
+function subSync(el,cat,now=subFit(cat,el.value)){el.innerHTML=subOptions(cat,now);el.disabled=el.options.length<2}
+const subUsage=(cat,name)=>DB.items.filter(i=>i.category===cat&&i.sub===name).length;
+function subCell(x,i){
+  return`<td><div class="subs">${(x.subs||[]).map((n,j)=>`<span class="sub-chip"><button type="button" onclick="subRename(${i},${j})" title="이름 바꾸기">${esc(n)} <i>${subUsage(x.name,n).toLocaleString('ko-KR')}</i></button><button type="button" onclick="subDel(${i},${j})" aria-label="${esc(n)} 삭제" title="삭제">×</button></span>`).join('')}<button type="button" class="sm" onclick="subAdd(${i})">+ 상세분류</button></div></td>`;
+}
+function subAdd(i){
+  const x=codeList('category')[i],v=prompt(`'${x.name}'에 넣을 상세분류 이름\n여러 개면 쉼표로 나눠 적어 주세요. 예: 남성의류, 여성의류`);if(!v)return;
+  const l=[...(x.subs||[])],n=l.length;v.split(',').map(s=>s.trim()).filter(Boolean).forEach(s=>{if(!l.includes(s))l.push(s)});
+  if(l.length===n){toast('이미 있는 이름이에요');return}
+  x.subs=l;codesChanged();toast(`상세분류 ${l.length-n}개를 추가했어요`);
+}
+function subRename(i,j){
+  const x=codeList('category')[i],from=x.subs[j],to=(prompt(`'${from}'의 새 이름\n이미 등록한 품목의 상세분류도 함께 바뀌어요.`,from)||'').trim();if(!to||to===from)return;
+  if(x.subs.includes(to)){toast('같은 이름이 이미 있어요');return}
+  [...DB.items,...DB.trash.items].forEach(it=>{if(it.category===x.name&&it.sub===from)it.sub=to});
+  x.subs[j]=to;codesChanged();toast('바꿨어요');
+}
+function subDel(i,j){
+  const x=codeList('category')[i],name=x.subs[j],n=subUsage(x.name,name);
+  if(n){alert(`'${name}'은(는) 품목 ${n}개가 쓰고 있어서 지울 수 없어요.\n품목 화면에서 다른 상세분류로 바꾼 뒤 지워 주세요.`);return}
+  if(!confirm(`'${name}'을(를) 지울까요?`))return;
+  x.subs.splice(j,1);codesChanged();
+}
+
 /* ---------- 브랜드 ---------- */
 const brandCode=v=>brandFind(v,brandIndex(codeList('brand')));
 const brandName=v=>brandCode(v)?.name||String(v||'').trim();
@@ -90,11 +122,11 @@ function brandAlias(i,inp){
 
 function renderCodes(){
   const g=CODE_GROUPS.find(x=>x.k===CODE_TAB);const list=codeList(CODE_TAB);
-  const extraHead=CODE_TAB==='status'?'<th style="width:150px">유형</th><th>고객 안내 문구용 설명</th>':CODE_TAB==='courier'?'<th style="width:90px">조회 코드</th><th>조회 주소</th>':CODE_TAB==='supplier'?'<th style="width:160px">연락처</th><th>메모</th>':CODE_TAB==='brand'?'<th>다른 표기 (쉼표로 구분)</th>':'';
+  const extraHead=CODE_TAB==='status'?'<th style="width:150px">유형</th><th>고객 안내 문구용 설명</th>':CODE_TAB==='courier'?'<th style="width:90px">조회 코드</th><th>조회 주소</th>':CODE_TAB==='supplier'?'<th style="width:160px">연락처</th><th>메모</th>':CODE_TAB==='brand'?'<th>다른 표기 (쉼표로 구분)</th>':CODE_TAB==='category'?'<th>상세분류 (숫자는 품목 수)</th>':'';
   const extraCells=(x,i)=>CODE_TAB==='status'?`<td><select ${x.ret?'disabled title="반품 버튼이 쓰는 단계라 바꿀 수 없어요"':''} onchange="codeSet(${i},'type',this.value)">${STATUS_TYPES.map(([v,l])=>`<option value="${v}" ${x.type===v?'selected':''}>${l}</option>`).join('')}</select></td><td><input value="${esc(x.desc||'')}" onchange="codeSet(${i},'desc',this.value)"></td>`
     :CODE_TAB==='courier'?`<td><input value="${esc(x.code||'')}" onchange="codeSet(${i},'code',this.value)"></td><td><input value="${esc(x.url||'')}" onchange="codeSet(${i},'url',this.value)" placeholder="https://...{no}"></td>`
     :CODE_TAB==='supplier'?`<td><input value="${esc(x.contact||'')}" onchange="codeSet(${i},'contact',this.value)"></td><td><input value="${esc(x.memo||'')}" onchange="codeSet(${i},'memo',this.value)"></td>`
-    :CODE_TAB==='brand'?`<td><input value="${esc(x.alias||'')}" onchange="brandAlias(${i},this)" placeholder="예: 디올, 크리스찬 디올"></td>`:'';
+    :CODE_TAB==='brand'?`<td><input value="${esc(x.alias||'')}" onchange="brandAlias(${i},this)" placeholder="예: 디올, 크리스찬 디올"></td>`:CODE_TAB==='category'?subCell(x,i):'';
   $('#main').innerHTML=`<div class="toolbar"><h2>공통코드</h2><span class="muted small">화면 곳곳의 선택 목록에 쓰이는 값을 관리해요</span></div>
   <div class="codes">
     <div class="code-tabs card">${CODE_GROUPS.map(x=>`<button class="${x.k===CODE_TAB?'on':''}" onclick="CODE_TAB='${x.k}';renderCodes()"><span>${x.label}</span><span class="muted small">${codeList(x.k).length}</span></button>`).join('')}</div>
@@ -109,7 +141,7 @@ function renderCodes(){
         <td>${CODE_TAB==='status'?'<span class="muted small">항상</span>':`<label class="row"><input type="checkbox" ${x.use!==false?'checked':''} onchange="codeSet(${i},'use',this.checked)"></label>`}</td>
         <td><button class="sm danger icon" onclick="codeDel(${i})" title="삭제">×</button></td></tr>`).join('')||`<tr><td colspan="8" class="empty">등록된 코드가 없습니다</td></tr>`}
       </tbody></table></div>
-      <div class="hint">이름을 바꾸면 이미 입력된 자료의 값도 함께 바뀌어요. 쓰고 있는 코드는 지울 수 없고, '사용'을 끄면 새로 입력할 때 목록에서만 숨겨져요.${CODE_TAB==='brand'?' 두 브랜드를 하나로 합치려면 한쪽 이름을 다른 쪽 이름과 똑같이 바꾸세요.':''}</div>
+      <div class="hint">이름을 바꾸면 이미 입력된 자료의 값도 함께 바뀌어요. 쓰고 있는 코드는 지울 수 없고, '사용'을 끄면 새로 입력할 때 목록에서만 숨겨져요.${CODE_TAB==='brand'?' 두 브랜드를 하나로 합치려면 한쪽 이름을 다른 쪽 이름과 똑같이 바꾸세요.':CODE_TAB==='category'?' 상세분류는 이름을 누르면 바꿀 수 있어요.':''}</div>
     </div>
   </div>`;
 }

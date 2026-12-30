@@ -57,7 +57,7 @@ function say(t){const el=$('#say');el.textContent=t;el.hidden=false;el.hidePopov
 /* ---------- 물품 찾기 ---------- */
 let CAT=null,LOADERR=false,BEST=[]; // BEST: 베스트로 지정한 품목 번호(보여줄 순서)
 const BI=brandIndex(DEFAULT_BRANDS); // '디올'로 찾아도 DIOR 제품이 나오게
-const F={q:'',cat:'전체',brand:'',sort:'new',page:1,key:'',all:false}; // all: 첫 화면(베스트와 새 제품만) 대신 전체 목록을 보는 중
+const F={q:'',cat:'전체',sub:'',brand:'',sort:'new',page:1,key:'',all:false}; // all: 첫 화면(베스트와 새 제품만) 대신 전체 목록을 보는 중
 const ROWS=10; // 한 쪽에 보이는 줄 수. 한 줄의 개수는 style.css의 --cols
 const cols=()=>+getComputedStyle($('#list')).getPropertyValue('--cols')||6;
 /* 목록에는 상품마다 대표 사진 하나만 받는다(나머지 사진은 상품을 열 때 photosOf가 받는다). 서버 설정(setup/9) 전이면 예전처럼 전부 받는다 */
@@ -82,12 +82,16 @@ const optsOf=p=>GROUPS.get(p.key)||[p];
 const once=l=>{const s=new Set();return l.filter(p=>!s.has(p.key)&&s.add(p.key))};
 /* 선택 칸을 새 목록으로 채운다. 손님이 고르던 값은 그대로 둔다 */
 function fill(el,first,list){const was=el.value;el.innerHTML=first+list.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('');if(list.includes(was))el.value=was}
+/* 상세분류 칸: 고른 분류에 상세분류가 있을 때만 보인다 */
+const subsOf=cat=>[...new Set((CAT?.items||[]).filter(p=>p.category===cat).map(p=>p.sub).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
+function fillSub(){const l=subsOf($('#cat').value);fill($('#sub'),'<option value="">모든 상세분류</option>',l);$('#sub').hidden=!l.length}
 function setCatalog(c){
   const was=BYID;CAT=c={...c,items:cutNames(c.items)};BYID=new Map(c.items.map(p=>[p.id,p]));
   was.forEach((o,id)=>{const p=BYID.get(id);if(p&&o.photos.length>1&&o.photos.length===p.n&&o.photos[0]===p.photos[0])p.photos=o.photos}); // 이미 받은 사진 목록은 다시 받지 않는다
   GROUPS=new Map();c.items.forEach(p=>{p.key=groupKey(p);GROUPS.has(p.key)?GROUPS.get(p.key).push(p):GROUPS.set(p.key,[p])});
   fill($('#brand'),'<option value="">모든 브랜드</option>',[...new Set(c.part?c.part.brands.map(b=>b[0]):c.items.map(p=>p.brand))].filter(Boolean).sort());
   fill($('#cat'),'<option value="전체">모든 분류</option>',[...new Set(c.items.map(p=>p.category).filter(Boolean))]);
+  fillSub();
   $('#biz').textContent=CAT.biz;$('#biz').hidden=!CAT.biz;
 }
 /* 첫 화면 자료(배너, 공지, 베스트, 브랜드마다 최근 상품)를 한 번에 받은 것. early.js가 먼저 불러 둔다.
@@ -160,7 +164,7 @@ function pager(at,n){
 /* ---------- 첫 화면 ----------
    아무 조건 없이 들어오면 베스트 한 줄과, 브랜드마다 최근 제품 한 줄씩만 보인다. 나머지는 위의 검색으로 찾는다. */
 const FRESH_N=20,ROLLS=new Map(); // 브랜드 한 줄의 제품 수, 브랜드 → 그 줄
-const condKey=()=>JSON.stringify([F.q,F.cat,F.brand,F.sort]);
+const condKey=()=>JSON.stringify([F.q,F.cat,F.sub,F.brand,F.sort]);
 const isHome=()=>!!CAT?.items.length&&!F.all&&!F.q.trim()&&F.cat==='전체'&&!F.brand&&F.sort==='new'&&F.page===1;
 const rowNear=new IntersectionObserver(a=>a.forEach(e=>{if(e.isIntersecting){rowNear.unobserve(e.target);const r=[...ROLLS.values()].find(r=>r.el===e.target);r.on=true;drawRow(r)}}),{rootMargin:'500px 0px'});
 function drawRow(r){r.show(r.items.slice(0,FRESH_N),r.brand);hearts(r.el);bagMarks(r.el)}
@@ -191,18 +195,19 @@ function drawHome(){
   $('#count').textContent='';$('#list').innerHTML='';
   F.size=cols()*ROWS;$('#fresh').hidden=false;drawFresh();hearts($('#best'));bagMarks();
 }
-const toHome=()=>Object.assign(F,{q:'',cat:'전체',brand:'',sort:'new',page:1,all:false});
+const toHome=()=>Object.assign(F,{q:'',cat:'전체',sub:'',brand:'',sort:'new',page:1,all:false});
 function find(){
   const part=!!CAT?.part&&!isHome();if(part)NEED(); // 첫 화면 것만 받은 상태에서 찾기 시작했다
   if(!CAT||part){showBest([],'');$('#fresh').hidden=$('#cnt').hidden=true;$('#count').textContent='';$('#list').innerHTML=`<div class="none"><p>${LOADERR?'제품을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'제품을 불러오는 중이에요.'}</p>${LOADERR?'<button class="btn line" id="reload">다시 불러오기</button>':''}</div>`;return}
   const home=isHome();$('#vFind').classList.toggle('home',home);
   $('#listTop').textContent=home?'어떤 제품을 찾으세요?':'제품';$('#guide').hidden=!home;$('#cnt').hidden=home||!CAT.items.length;if(!home)$('#fresh').hidden=true;
+  if(F.sub&&!subsOf(F.cat).includes(F.sub))F.sub=''; // 그 사이 없어진 상세분류면 분류 전체를 보인다
   // 검색 칸은 조건이 실제로 바뀌었을 때만 맞춘다. 손님이 고르는 중에 목록이 새로 와도 지워지지 않게
   const now=condKey();
-  if(now!==F.shown){F.shown=now;$('#brand').value=F.brand;$('#cat').value=F.cat;$('#sort').value=F.sort;$('#q').value=F.q}
+  if(now!==F.shown){F.shown=now;$('#brand').value=F.brand;$('#cat').value=F.cat;fillSub();$('#sub').value=F.sub;$('#sort').value=F.sort;$('#q').value=F.q}
   if(home)return drawHome();
   const w=F.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const all=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${brandText(p.brand,BI)} ${p.name} ${p.category} ${p.desc}`.toLowerCase().includes(x)));
+  const all=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.sub||p.sub===F.sub)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${brandText(p.brand,BI)} ${p.name} ${p.category} ${p.sub||''} ${p.desc}`.toLowerCase().includes(x)));
   if(F.sort==='name')all.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
   if(F.sort==='like')all.sort((a,b)=>(LIKE.n[b.id]||0)-(LIKE.n[a.id]||0)); // 하트 수가 같으면 최근 등록순 그대로
   const l=once(all);
@@ -211,7 +216,7 @@ function find(){
   // 베스트: 고른 분류와 브랜드 안에서만. 글자로 찾을 때는 브랜드 이름으로 찾은 경우에만 보인다. 둘째 쪽부터는 목록만
   const best=F.page>1?[]:once(all.filter(p=>BEST.includes(p.id)&&w.every(x=>brandText(p.brand,BI).toLowerCase().includes(x))).sort((a,b)=>BEST.indexOf(a.id)-BEST.indexOf(b.id)));
   const one=F.brand||(w.length&&new Set(best.map(p=>p.brand)).size===1?best[0].brand:'');
-  showBest(best,one||(F.cat==='전체'?'':F.cat));
+  showBest(best,one||F.sub||(F.cat==='전체'?'':F.cat));
   $('#count').textContent=CAT.items.length?`제품 ${l.length.toLocaleString('ko-KR')}개${n>1?` 중 ${((F.page-1)*size+1).toLocaleString('ko-KR')}~${Math.min(l.length,F.page*size).toLocaleString('ko-KR')}번째`:''}`:'';
   $('#list').innerHTML=l.length?`<div class="grid">${l.slice((F.page-1)*size,F.page*size).map(card).join('')}</div>${pager(F.page,n)}`
     :CAT.items.length?`<div class="none"><p>조건에 맞는 제품이 없어요. 찾으시는 제품을 알려주시면 확인해 드릴게요.</p><button class="btn line" id="reset">검색 조건 지우기</button></div>`
@@ -222,7 +227,7 @@ function find(){
 function bannerGo(link){
   save();F.all=true;
   const[k,v]=[link.split(':')[0],link.slice(link.indexOf(':')+1)];
-  if(k==='cat')Object.assign(F,{q:'',cat:v,brand:''});else if(k==='brand')Object.assign(F,{q:'',cat:'전체',brand:v});
+  F.sub='';if(k==='cat')Object.assign(F,{q:'',cat:v,brand:''});else if(k==='brand')Object.assign(F,{q:'',cat:'전체',brand:v});
   if(CAT){ // 그 사이 없어진 분류나 브랜드면 전체를 보인다
     if(!CAT.items.some(p=>p.category===F.cat))F.cat='전체';
     if(!CAT.items.some(p=>p.brand===F.brand))F.brand='';
@@ -241,7 +246,7 @@ function detail(id){
   $('#dlg')._i=0;
   $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name,p.photos[0]&&tiny(p.photos[0]))}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${photoN(p)>1?`<div class="thumbs">${thumbs(p)}</div>`:''}</div>
   <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><div class="ph"><p class="big">가격 문의</p>${heartBtn(p)}</div>${optPick(p)}${p.desc?`<p>${esc(p.desc)}</p>`:''}
-  ${p.category?`<dl><dt>분류</dt><dd>${esc(p.category)}</dd></dl>`:''}
+  ${p.category?`<dl><dt>분류</dt><dd>${esc(p.category)}${p.sub?` &gt; ${esc(p.sub)}`:''}</dd></dl>`:''}
   <div class="askbox"><p class="fine">${CAT.chat?'버튼을 누르면 아래 글이 복사돼요. 카카오톡 채팅방에 붙여넣어 보내주세요.':'아래 글을 복사해 주문하시던 채널로 보내주세요.'}</p><p class="asktx" id="askTx">${esc(text)}</p></div>
   <button class="btn" id="copy">${CAT.chat?'이 상품 문의하기':'문의 글 복사하기'}</button>
   <button class="btn line" data-add="${esc(p.id)}"></button>
@@ -473,7 +478,7 @@ $('#ph').addEventListener('input',e=>{const n=e.target.value.replace(/\D/g,'').s
    한 칸(cur)에 담는 것: f 검색 조건과 쪽, y 스크롤 위치, w 열린 창들([이름, 값]을 연 순서로), r 주문 조회 결과(0 입력 화면, 1 결과, 2 입력 화면에서 바로 넘어온 결과)
    쓰는 순서: 바꾸기 전에 save(), 바꾼 뒤에 push(). 창은 win()으로 연다. 창을 닫으면 쌓은 칸도 저절로 걷는다. */
 const viewOf=(h=location.hash)=>h==='#order'?'order':/^#notice(\/|$)/.test(h)?'notice':'find';
-const cond=()=>({q:F.q,cat:F.cat,brand:F.brand,sort:F.sort,page:F.page,all:F.all}),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const cond=()=>({q:F.q,cat:F.cat,sub:F.sub,brand:F.brand,sort:F.sort,page:F.page,all:F.all}),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const WIN={
   dlg:detail,
   bag:ids=>{SENT=ids;bagDraw();$('#bag').showModal()},
@@ -509,7 +514,7 @@ Object.keys(WIN).forEach(k=>$('#'+k).addEventListener('close',()=>{
 }));
 function askAgain(){RES=null;clearTimeout(LIVE_T);$('#nm').value=$('#ph').value='';err('');order();$('#nm').focus()}
 function setCond(f){ // 하트를 아직 못 받았으면 좋아요순은 쓸 수 없다
-  Object.assign(F,f,f.sort==='like'&&!LIKE?{sort:'new'}:{});F.key=condKey();
+  Object.assign(F,{sub:''},f,f.sort==='like'&&!LIKE?{sort:'new'}:{});F.key=condKey();
 }
 addEventListener('popstate',e=>{
   LEAVING=false;WANT=0;
@@ -542,10 +547,11 @@ function land(){if(!WANT||!CAT)return;const y=WANT;scrollTo(0,y);if(Math.abs(scr
 /* [검색]이나 엔터를 눌러야 찾는다. 조건 없이 누르면 전체 목록을 보인다 */
 $('#sf').addEventListener('submit',e=>{
   e.preventDefault(); // 목록이 아직 안 왔으면 조건을 적어 두었다가 오는 대로 보인다
-  save();Object.assign(F,{brand:$('#brand').value,cat:$('#cat').value||'전체',q:$('#q').value.trim(),page:1,all:true});
+  save();Object.assign(F,{brand:$('#brand').value,cat:$('#cat').value||'전체',sub:$('#sub').value,q:$('#q').value.trim(),page:1,all:true});
   document.activeElement?.id==='q'&&$('#q').blur(); // 휴대폰 자판을 내려 결과가 보이게
   find();push('#find');toList();
 });
+$('#cat').addEventListener('change',()=>{$('#sub').value='';fillSub()});
 /* 목록을 내려 보던 중이면 따라다니는 줄 바로 아래에 목록의 처음이 오게 한다 */
 function toList(){
   const bar=$('.tools').offsetHeight||$('.find').offsetHeight,y=($('#best').hidden?$('#cnt'):$('#best')).getBoundingClientRect().top-bar-8;
@@ -588,7 +594,7 @@ document.addEventListener('click',e=>{
   else if(b.id==='zx')$('#zoom').close();
   else if(d.o!=null){SEL=+d.o;order();document.querySelector(`[data-o="${SEL}"]`).focus({preventScroll:true})}
   else if(b.id==='askNew')ask('안녕하세요, 찾는 제품이 있어 문의드려요.\n브랜드: \n제품 이름: ');
-  else if(b.id==='reset'){save();Object.assign(F,{q:'',cat:'전체',brand:''});F.all=true;find();push('#find')}
+  else if(b.id==='reset'){save();Object.assign(F,{q:'',cat:'전체',sub:'',brand:''});F.all=true;find();push('#find')}
   else if(b.id==='reload')loadCatalog().then(()=>{openLinked();loadLikes()});
   else if(b.id==='again'){if(cur.r===2)history.back();else{put({...cur,r:0});askAgain()}}
   else if(b.id==='pvOpen')win('privacy',null);

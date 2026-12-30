@@ -48,7 +48,7 @@ function groupRows(rows){
   rows.forEach(r=>{const g=r.deleted==='Y'?null:groupOf(r.id),k=g?.many?g:r;if(!by.has(k))by.set(k,[]);by.get(k).push(r)});
   return[...by].map(([g,m])=>{if(!g.many)return m[0];
     const all=[...m,...loose.has(g)?[loose.get(g)]:[]],sum=k=>all.reduce((a,x)=>a+x[k],0),cs=m.map(x=>num(x.cost)).filter(Boolean);
-    return{id:g.id,_m:m,_g:g,brand:g.brand,name:g.name,category:oneValue(m,'category'),supplier:oneValue(m,'supplier'),cost:cs.length?Math.min(...cs):0,
+    return{id:g.id,_m:m,_g:g,brand:g.brand,name:g.name,category:oneValue(m,'category'),sub:oneValue(m,'sub'),supplier:oneValue(m,'supplier'),cost:cs.length?Math.min(...cs):0,
       qty:sum('qty'),sales:sum('sales'),soldCost:sum('soldCost'),last:all.reduce((a,x)=>x.last>a?x.last:a,'')}});
 }
 /* 표에서 고른 것에 묶음이 있으면 그 줄에 들어 있는 품목들로 푼다(검색에서 빠진 옵션은 건드리지 않는다) */

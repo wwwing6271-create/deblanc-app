@@ -32,7 +32,7 @@ returns jsonb language sql immutable set search_path = ''
 as $$
   select coalesce(jsonb_agg(
       jsonb_build_object('id', i->>'id', 'brand', coalesce(i->>'brand', ''), 'name', i->>'name',
-        'category', coalesce(i->>'category', ''), 'desc', coalesce(i->>'pubDesc', ''),
+        'category', coalesce(i->>'category', ''), 'sub', coalesce(i->>'sub', ''), 'desc', coalesce(i->>'pubDesc', ''),
         'photos', case when i->'photos'->>0 is null then '[]'::jsonb else jsonb_build_array(i->'photos'->0) end,
         'n', case when jsonb_typeof(i->'photos') = 'array' then jsonb_array_length(i->'photos') else 0 end)
       order by coalesce(i->>'pubAt', i->>'createdAt', '') desc, i->>'name'), '[]'::jsonb)

@@ -146,6 +146,30 @@ function tailSave(){
     renameItem(i,r.name);n++});
   closeModal();if(n)save();render();toast(n?`품목 ${n}개의 이름을 바꿨어요`:'바뀐 이름이 없어요');
 }
+/* ---------- 여러 품목의 분류와 상세분류를 한꺼번에 ----------
+   표에서 고른 품목에, 고른 것이 없으면 조회한 품목 모두에 넣는다. 이미 등록한 품목이 많아 하나씩 고칠 수 없기 때문이다. */
+let CATS=null; // {ids:바꿀 품목 번호, all:조회한 것 모두인지}
+function catModal(){
+  const picks=itemPicks(),all=!picks.size,ids=all?new Set((GRIDS.items?.rows||[]).flatMap(r=>(r._m||[r]).map(x=>x.id))):picks;
+  const list=DB.items.filter(i=>ids.has(i.id));
+  if(!list.length){toast(picks.size?'삭제된 품목은 분류를 바꿀 수 없어요':'먼저 품목을 조회하거나 표에서 선택하세요');return}
+  CATS={ids:new Set(list.map(i=>i.id)),all};
+  const cat=oneValue(list,'category'),names=codeNames('category');if(cat&&!names.includes(cat))names.push(cat);
+  openModal(`<h2>분류 지정 <button onclick="closeModal()">닫기</button></h2>
+  <p style="margin-top:0">${all?'조회한':'선택한'} 품목 <b>${list.length.toLocaleString('ko-KR')}개</b>${all?' 모두':''}에 넣어요.${all?' 일부만 바꾸려면 닫고 표에서 먼저 선택해 주세요.':''}</p>
+  <div class="grid2"><label class="f">분류<select id="ctCat" onchange="subSync($('#ctSub'),this.value)"><option value="">고르기</option>${names.map(n=>`<option value="${esc(n)}" ${n===cat?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
+  <label class="f">상세분류<select id="ctSub"></select></label></div>
+  <div class="hint">상세분류 이름은 공통코드의 품목 분류에서 추가해요.</div>
+  <div class="foot"><button onclick="closeModal()">취소</button><button class="primary" onclick="catSave()">저장</button></div>`);
+  subSync($('#ctSub'),cat,cat?oneValue(list,'sub'):'');
+}
+function catSave(){
+  const category=$('#ctCat').value,sub=$('#ctSub').value;if(!category){alert('분류를 골라 주세요');return}
+  const list=DB.items.filter(i=>CATS.ids.has(i.id)),todo=list.filter(i=>(i.category||'')!==category||(i.sub||'')!==sub);
+  if(CATS.all&&todo.length&&!confirm(`조회한 품목 ${list.length.toLocaleString('ko-KR')}개를 모두 '${catText({category,sub})}'(으)로 바꿀까요?`))return;
+  todo.forEach(i=>{i.category=category;i.sub=sub});
+  if(todo.length)save();closeModal();render();toast(todo.length?`품목 ${todo.length.toLocaleString('ko-KR')}개의 분류를 바꿨어요`:'바뀐 품목이 없어요');
+}
 function itemModal(id){
   const i=id?DB.items.find(x=>x.id===id):{name:'',brand:'',category:'',cost:'',supplier:'',memo:''};
   ITEM_PHOTOS=[...(i.photos||[])];ITEM_NEW_ID=id||uid();
@@ -153,11 +177,12 @@ function itemModal(id){
   <div class="grid3">
    <label class="f">브랜드<input id="iBrand" list="dlBrands" value="${esc(i.brand||'')}" placeholder="목록에서 고르기" onchange="this.value=brandName(this.value)" autocomplete="off"></label>
    <label class="f">품목명<input id="iName" value="${esc(i.name)}"></label>
-   <label class="f">분류<input id="iCat" list="dlCategories" value="${esc(i.category||'')}" placeholder="가방, 지갑, 신발..."></label>
+   <label class="f">분류<input id="iCat" list="dlCategories" value="${esc(i.category||'')}" placeholder="가방, 지갑, 신발..." oninput="subSync($('#iSub'),this.value.trim())"></label>
+   <label class="f">상세분류<select id="iSub"></select></label>
    <label class="f">기본 원가<input id="iCost" inputmode="numeric" value="${i.cost===''?'':num(i.cost).toLocaleString('ko-KR')}"></label>
    <label class="f">공급처 (가져오는 분)<input id="iSup" list="dlSuppliers" value="${esc(i.supplier||'')}"></label>
    <label class="f">예상 납기 (고객 화면에는 안 보임)<input id="iLead" value="${esc(i.lead||'')}" placeholder="예: 2~3주" maxlength="30"></label>
-   <label class="f" style="grid-column:span 3">메모<input id="iMemo" value="${esc(i.memo||'')}"></label>
+   <label class="f" style="grid-column:span 2">메모<input id="iMemo" value="${esc(i.memo||'')}"></label>
   </div><div class="hint">${id?'품목명을 바꾸면 이미 입력한 수주에도 바뀐 이름으로 나와요. ':''}기본 원가는 수주 입력 때 자동으로 채워지는 값이에요. 판매가는 주문마다 수주에서 입력하고, 집계도 수주에 입력한 금액으로 계산됩니다.</div>
   <h3 style="margin-top:22px">고객용 사이트</h3>
   <label class="row"><input type="checkbox" id="iPub" ${i.pub==='Y'?'checked':''}> 고객에게 공개 (물품 찾기에 나와요)</label>
@@ -168,13 +193,13 @@ function itemModal(id){
   <div class="photos" id="iPhotos"></div>
   <div class="hint">원가, 공급처, 메모는 고객용 사이트로 나가지 않아요. 가격은 '가격 문의'로 표시돼요.</div>
   <div class="foot"><button onclick="closeModal()">취소</button><button class="primary" onclick="saveItem('${id||''}')">저장</button></div>`);
-  renderPhotos();
+  subSync($('#iSub'),i.category||'',i.sub||'');renderPhotos();
 }
 function saveItem(id){
   if(PHOTO_BUSY){alert('사진을 올리는 중이에요. 잠시 후 저장해 주세요.');return}
   const name=$('#iName').value.trim();if(!name){alert('품목명을 입력해주세요');return}
   const brand=askBrand($('#iBrand').value);if(brand===null)return;
-  const v={name,brand,category:$('#iCat').value.trim(),cost:num($('#iCost').value),supplier:$('#iSup').value.trim(),memo:$('#iMemo').value.trim(),auto:false,
+  const v={name,brand,category:$('#iCat').value.trim(),sub:$('#iSub').value,cost:num($('#iCost').value),supplier:$('#iSup').value.trim(),memo:$('#iMemo').value.trim(),auto:false,
     pub:$('#iPub').checked?'Y':'N',best:$('#iBest').checked?'Y':'N',lead:$('#iLead').value.trim(),pubDesc:$('#iPubDesc').value.trim(),photos:ITEM_PHOTOS};
   if(v.pub==='Y'&&DB.items.find(x=>x.id===id)?.pub!=='Y')v.pubAt=nowStamp();
   if(v.best==='Y'&&DB.items.find(x=>x.id===id)?.best!=='Y')v.bestAt=nowStamp();
