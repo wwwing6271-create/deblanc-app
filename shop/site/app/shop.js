@@ -541,7 +541,7 @@ function land(){if(!WANT||!CAT)return;const y=WANT;scrollTo(0,y);if(Math.abs(scr
 /* ---------- 공통 ---------- */
 /* [검색]이나 엔터를 눌러야 찾는다. 조건 없이 누르면 전체 목록을 보인다 */
 $('#sf').addEventListener('submit',e=>{
-  e.preventDefault();if(!CAT)return;
+  e.preventDefault(); // 목록이 아직 안 왔으면 조건을 적어 두었다가 오는 대로 보인다
   save();Object.assign(F,{brand:$('#brand').value,cat:$('#cat').value||'전체',q:$('#q').value.trim(),page:1,all:true});
   document.activeElement?.id==='q'&&$('#q').blur(); // 휴대폰 자판을 내려 결과가 보이게
   find();push('#find');toList();
