@@ -46,17 +46,24 @@ async function makeCard(p){
   const{error}=await SB.storage.from('item-photos').upload(to,await photoBlob(await shrinkPhoto(await r.blob(),PHOTO_CARD),.8),{contentType:'image/jpeg',cacheControl:'31536000'});
   if(error&&!/exists/i.test(error.message))throw error;
 }
-async function makeCards(){
+/* 관리 사이트를 PC로 열어 두면 예전 사진을 저절로 가볍게 만든다. 다 끝난 브라우저에서는 다시 하지 않는다 */
+const CARDS_KEY='dbl_cards_done';
+function lightPhotos(){if(PREVIEW)return;setTimeout(async()=>{
+  if(BULK_BUSY)return;
+  await bannerLighten().catch(()=>{});
+  if(!IS_TOUCH&&!CARDS.on&&!localStorage.getItem(CARDS_KEY)&&CLOUD.uid)makeCards(2);
+},15000)}
+async function makeCards(lanes=4){
   if(CARDS.on){CARDS.stop=true;return}
   if(PREVIEW){toast('미리보기에서는 만들지 않아요');return}
   const l=DB.items.filter(i=>i.deleted!=='Y').map(i=>i.photos?.[0]).filter(p=>/_2k_t\.jpg$/.test(p||''));
   Object.assign(CARDS,{on:true,stop:false,n:0,all:l.length,bad:0,msg:''});cardShow();
   let next=0,login=false;
-  await Promise.all([1,2,3,4].map(async()=>{while(next<l.length&&!CARDS.stop){
+  await Promise.all(Array.from({length:lanes},async()=>{while(next<l.length&&!CARDS.stop){
     try{await makeCard(l[next++])}catch(e){CARDS.bad++;if(NO_RIGHT.test(e.message)){login=true;CARDS.stop=true}}
     CARDS.n++;cardShow();
   }}));
-  CARDS.on=false;
+  CARDS.on=false;if(!login&&!CARDS.stop&&!CARDS.bad)localStorage.setItem(CARDS_KEY,'1');
   CARDS.msg=login?'로그인이 풀렸어요. 다시 로그인하고 눌러 주세요.':CARDS.stop?'멈췄어요. 다시 누르면 이어서 해요.':CARDS.bad?`${CARDS.bad}장은 만들지 못했어요. 다시 누르면 그 사진만 해요.`:`모두 끝났어요 (${l.length.toLocaleString('ko-KR')}장).`;
   cardShow();
 }

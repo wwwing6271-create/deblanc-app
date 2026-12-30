@@ -58,11 +58,12 @@ function lineItemPick(i){const l=EDIT.lines[i];if(!lineNm(l))return;
 }
 function pickUnlink(i){delete EDIT.lines[i].itemId;paintThumb(i);pickClose()}
 
+const KO_SORT=new Intl.Collator('ko',{numeric:true}); // 하나를 만들어 두고 쓰면 localeCompare보다 훨씬 빠르다
 function pickFind(q){
   const words=lc(nfc(q)).split(/\s+/).filter(Boolean),index=brandIndex(codeList('brand')),full=lc(nfc(q));
   const rank=x=>{const n=lc(nfc(x.name));return n===full?0:n.startsWith(full)?1:2};
   return DB.items.filter(x=>{const n=lc(nfc(x.name));return words.every(w=>n.includes(w)||brandHas(x.brand,w,index))})
-    .sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name,'ko',{numeric:true})||(b.createdAt||'').localeCompare(a.createdAt||''));
+    .map(x=>[rank(x),x]).sort(([p,a],[q,b])=>p-q||KO_SORT.compare(a.name,b.name)||(b.createdAt||'').localeCompare(a.createdAt||'')).map(x=>x[1]);
 }
 /* 찾은 품목을 상품마다 하나로. 옵션이 여럿인 상품은 묶음 하나로 보인다 */
 const pickGroups=a=>[...new Set(a.map(x=>groupOf(x.id)))].map(g=>g.many?g:g.items[0]);

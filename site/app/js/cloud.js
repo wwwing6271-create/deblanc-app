@@ -13,7 +13,7 @@ const CONFIGURED=typeof CONFIG==='object'&&/^https:\/\/.+/.test(CONFIG.SUPABASE_
 const NET_WAIT={photo:90000,etc:60000};
 const netFetch=(u,o={})=>{const t=AbortSignal.timeout(String(u?.url||u).includes('/storage/')?NET_WAIT.photo:NET_WAIT.etc);return fetch(u,{...o,signal:o.signal?AbortSignal.any([o.signal,t]):t})};
 const SB=CONFIGURED?supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY,{auth:{storage:window.localStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false},global:{fetch:netFetch}}):null;
-let CLOUD={uid:null,email:'',version:0,exists:false,timer:null,saving:false,pending:false,lastSaved:null,error:null,stale:false,rev:null,at:null,itemsStr:null};
+let CLOUD={uid:null,email:'',version:0,exists:false,timer:null,saving:false,pending:false,lastSaved:null,error:null,stale:false,rev:null,at:null,itemsStr:null,base:null};
 
 /* ---------- 화면 전환 ---------- */
 function authView(html){document.body.classList.add('locked');$('#auth').innerHTML=`<div class="auth-box"><div class="auth-brand"><div class="logo">DEBLANC</div><div class="tag">Sales &amp; Delivery</div></div>${html}</div>`}
@@ -122,6 +122,7 @@ async function enterApp(){
   startIdle();startSync();
   if(BRAND_FIXED){toast(`브랜드 이름 ${BRAND_FIXED}건을 대표 이름으로 맞췄어요`);BRAND_FIXED=0;save()}
   bulkRestore();
+  shopRefresh(3000);lightPhotos();
 }
 function itemsWait(html){
   ['#main','#jvFab','#backupNote','#cartBar'].forEach(q=>{const el=$(q);if(el)el.inert=!!html});
@@ -137,7 +138,7 @@ const itemsOf=d=>JSON.stringify([d.items||[],d.trash?.items||[]]);
 /* 품목 표시(itemsMark): 품목이 바뀔 때마다 새 번호(rev)를 붙인다. v는 그 표시를 적은 저장의 version이라,
    표시를 모르는 옛 화면이 저장하면 v가 어긋나 품목을 다시 받게 된다. */
 const markOk=(m,version)=>!!m?.rev&&m.ok===true&&m.v===version;
-function useData(d,version){DB=normalize(d);applyCodes();applyShip(Object.values(SYNC.rows));CLOUD.version=version;CLOUD.exists=true}
+function useData(d,version){CLOUD.base=null;DB=normalize(d);applyCodes();applyShip(Object.values(SYNC.rows));CLOUD.version=version;CLOUD.exists=true}
 async function fetchData(paint){
   const[{data:s,error},kept]=await Promise.all([SB.from('app_data').select(PARTS).eq('id','main').maybeSingle(),CLOUD.itemsStr?null:itemsRead()]);
   if(error)return false;
@@ -150,8 +151,8 @@ async function fetchData(paint){
   const held=CLOUD.itemsStr?{rev:CLOUD.rev,at:CLOUD.at,str:CLOUD.itemsStr}:kept,good=markOk(s.mark,s.version);
   const rest=([items,trash])=>({customers:s.customers||[],items,orders:s.orders||[],costs:s.costs||[],settings:s.settings||{},trash:{orders:s.tOrders||[],customers:s.tCustomers||[],items:trash,costs:s.tCosts||[]},...(s.savedAt?{savedAt:s.savedAt}:{})});
   if(held?.str&&((held.at&&held.at===s.updated_at)||(good&&held.rev===s.mark.rev))){
-    const rev=good?s.mark.rev:null;
-    useData(rest(JSON.parse(held.str)),s.version);
+    const rev=good?s.mark.rev:null,d=rest(JSON.parse(held.str)),base=baseOf(d,held.str);
+    useData(d,s.version);CLOUD.base=base;
     itemsHold(held.str,rev,s.updated_at,held.at!==s.updated_at||held.rev!==rev);
     return true;
   }
@@ -161,7 +162,8 @@ async function fetchData(paint){
   const d=data.data,str=itemsOf(d),ok=plainKeys(d);
   itemsHold(str,markOk(d.itemsMark,data.version)?d.itemsMark.rev:null,ok?data.updated_at:null);
   if(!ok)CLOUD.rev=null;
-  useData(d,data.version);
+  const base=ok?baseOf(d,str):null;
+  useData(d,data.version);CLOUD.base=base;
   return true;
 }
 
@@ -187,13 +189,43 @@ function itemsStamp(version){
   DB.itemsMark={rev:CLOUD.rev,v:version,ok:plainKeys(DB)};
 }
 
+/* ---------- 바뀐 부분만 보내기 ----------
+   base: 지금 서버에 있는 자료를 칸마다 글자로 적어 둔 것. 보낼 때 이것과 달라진 칸만, 품목은 바뀐 품목만 골라 app_save(setup/10_속도_설정.sql)에 보낸다.
+   서버와 똑같다고 확신할 수 없거나(base가 없음) 서버 설정 전이면 예전처럼 전체를 보낸다. */
+const PART_KEYS=['customers','orders','costs','settings','trash'];
+const baseOf=(d,items)=>({items,...Object.fromEntries(PART_KEYS.map(k=>[k,JSON.stringify(d[k])]))});
+function changesOf(now){
+  const was=CLOUD.base;if(!was||CLOUD.noPart||!CLOUD.exists||!plainKeys(DB))return null;
+  const set={itemsMark:DB.itemsMark,savedAt:DB.savedAt};
+  PART_KEYS.forEach(k=>{if(now[k]!==was[k])set[k]=DB[k]});
+  if(now.items===was.items)return{p_set:set,p_items:null};
+  const old=JSON.parse(was.items)[0],ids=new Set(DB.items.map(i=>i.id)),had=new Map(old.map(i=>[i.id,i]));
+  // 번호가 없거나 겹치는 품목이 있으면 품목마다 견줄 수 없다
+  if([...ids,...had.keys()].some(k=>typeof k!=='string'||!k)||ids.size!==DB.items.length||had.size!==old.length)return null;
+  // 남은 품목의 순서가 그대로이고 새 품목이 맨 뒤에 있을 때만(서버도 그렇게 붙인다)
+  const left=old.filter(i=>ids.has(i.id));if(left.some((i,n)=>DB.items[n].id!==i.id))return null;
+  return{p_set:set,p_items:{n:DB.items.length,put:DB.items.filter(i=>{const o=had.get(i.id);return!o||JSON.stringify(o)!==JSON.stringify(i)}),del:old.filter(i=>!ids.has(i.id)).map(i=>i.id)}};
+}
+/* 고객용 사이트가 빨리 읽도록 서버에 미리 뽑아 두게 한다. 저장과 따로 하고, 실패해도 고객용 사이트는 원래 자료를 읽으므로 괜찮다 */
+let REFRESH_T=0;
+function shopRefresh(wait=400){if(PREVIEW||CLOUD.noRefresh)return;clearTimeout(REFRESH_T);REFRESH_T=setTimeout(async()=>{
+  const{error}=await SB.rpc('shop_refresh');if(error?.code==='PGRST202')CLOUD.noRefresh=true},wait)}
+
 /* ---------- 저장 ---------- */
 function cloudSave(){if(PREVIEW)return;if(!CLOUD.uid||CLOUD.stale)return;CLOUD.pending=true;renderCloudNote();clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(pushData,700)}
 async function pushData(){
   if(CLOUD.saving){CLOUD.timer=setTimeout(pushData,500);return}
   CLOUD.saving=true;CLOUD.pending=false;CLOUD.error=null;renderCloudNote();
-  let res;itemsStamp(CLOUD.exists?CLOUD.version+1:1);const sent=[CLOUD.itemsStr,CLOUD.rev];
-  if(!CLOUD.exists){
+  let res;itemsStamp(CLOUD.exists?CLOUD.version+1:1);let sent=[CLOUD.itemsStr,CLOUD.rev],now=baseOf(DB,CLOUD.itemsStr);const part=changesOf(now);
+  if(part){
+    res=await SB.rpc('app_save',{p_version:CLOUD.version,...part});
+    if(!res.error&&res.data?.conflict){CLOUD.saving=false;return conflict()}
+    if(!res.error)CLOUD.version=res.data.version;
+    else if(res.error.code==='PGRST202'||res.error.code==='22023'){if(res.error.code==='PGRST202')CLOUD.noPart=true;
+      res=null;itemsStamp(CLOUD.version+1);sent=[CLOUD.itemsStr,CLOUD.rev];now=baseOf(DB,CLOUD.itemsStr)} // 서버 설정 전이거나 맞지 않으면, 기다리는 사이 바뀐 것까지 담아 전체를 보낸다
+  }
+  if(res);
+  else if(!CLOUD.exists){
     res=await SB.from('app_data').insert({id:'main',data:DB,version:1,updated_by:CLOUD.uid}).select('version,updated_at').maybeSingle();
     if(!res.error){CLOUD.exists=true;CLOUD.version=1}
   }else{
@@ -202,8 +234,8 @@ async function pushData(){
     if(!res.error)CLOUD.version=res.data.version;
   }
   CLOUD.saving=false;
-  if(res.error){CLOUD.error=res.error.message;if(/JWT|session|aal/i.test(res.error.message))return sessionExpired()}
-  else{CLOUD.lastSaved=new Date();CLOUD.saves=(CLOUD.saves||0)+1;itemsHold(...sent,res.data?.updated_at||null)}
+  if(res.error){CLOUD.base=null;CLOUD.error=res.error.message;if(/JWT|session|aal/i.test(res.error.message))return sessionExpired()}
+  else{CLOUD.lastSaved=new Date();CLOUD.saves=(CLOUD.saves||0)+1;itemsHold(...sent,res.data?.updated_at||null);CLOUD.base=plainKeys(DB)?now:null;shopRefresh()}
   renderCloudNote();
 }
 async function conflict(){

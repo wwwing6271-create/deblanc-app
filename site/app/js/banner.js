@@ -51,7 +51,7 @@ function bannerModal(id){
    <label class="f full">사진 설명 (사진에 글이 들어 있을 때, 화면을 읽어 주는 기능용)<input maxlength="100" value="${esc(BN.alt)}" oninput="bannerSet('alt',this.value)" placeholder="예: 연말 감사 이벤트 12월 24일까지"></label>
   </div>
   <div class="hint">사진 안에 이미 글이 들어 있으면 큰 글과 작은 글을 비우고 버튼을 '버튼 없음'으로 두세요. 큰 화면에서는 위아래가 조금 잘릴 수 있으니 중요한 부분은 사진 가운데에 두세요. 휴대폰용을 따로 넣지 않으면 휴대폰에서는 PC용 사진의 일부가 크게 보이고 글은 사진 위에 놓여요. 글을 모두 비운 배너는 자르지 않고 사진 전체를 보여요.</div>
-  <div class="foot"><button onclick="closeModal()">취소</button><button class="primary" onclick="bannerSave()">저장</button></div>`);
+  <div class="foot"><button onclick="closeModal()">취소</button><button class="primary" id="bnSave" onclick="bannerSave()">저장</button></div>`);
   $('#modal').classList.add('wide');bannerDraw();
 }
 function bannerSet(k,v){BN[k]=v;bannerDraw()}
@@ -62,7 +62,7 @@ function bannerDraw(note){
 async function bannerPhoto(k,inp){
   const f=inp.files[0],me=BN;inp.value='';if(!f||BN_BUSY)return;
   BN_BUSY=k;bannerDraw('사진을 올리는 중이에요...');
-  const r=await putBanner(f);BN_BUSY='';
+  const r=await putBanner(f,k==='photoM');BN_BUSY='';
   if(BN!==me)return; // 올리는 사이 다른 창을 열었으면 버린다
   if(r.bad)return bannerDraw('열 수 없는 사진이에요. JPG나 PNG로 올려주세요.');
   if(r.error)return bannerDraw('사진을 올리지 못했어요: '+r.error);
@@ -70,20 +70,55 @@ async function bannerPhoto(k,inp){
   const[w,h]=k==='photo'?BANNER_PC:BANNER_MO,q=(r.w/r.h)/(w/h);
   bannerDraw([q>1.15?'사진이 길어서 양옆이 조금 잘려요.':q<.87?'사진이 높아서 위아래가 조금 잘려요.':'',r.w<w*.6?`사진이 작아서 큰 화면에서 흐려 보일 수 있어요. 가로 ${w} 정도가 좋아요.`:''].filter(Boolean).join(' '));
 }
-/* 배너 사진 한 장을 줄여서 올린다. 보관함은 한 장에 2MB까지라 넘으면 화질을 조금씩 낮춘다. */
-async function putBanner(f){
+/* 배너 사진 한 장을 줄여서 올린다. 이름이 _b.jpg로 끝나는 것은 가벼운 사진을 함께 올린 것이다. 고객용 early.js의 bannerFile과 같은 규칙:
+   _b_m.jpg 작은 화면용, _b_p위치.jpg 휴대폰용 사진이 없는 배너에서 휴대폰에 보일 부분(4:5)만 자른 것. 자르기는 위치가 정해지는 저장 때 한다 */
+const bannerSmall=(p,t)=>p.replace(/_b\.jpg$/,`_b_${t}.jpg`);
+async function bannerUp(path,c,q){
+  const{error}=await within(SB.storage.from('item-photos').upload(path,await photoBlob(c,q),{contentType:'image/jpeg',cacheControl:'31536000'}),PHOTO_WAIT.send,'서버가 답하지 않아요').catch(error=>({error}));
+  return error&&!/exists/i.test(error.message)?error.message:'';
+}
+/* 사진(캔버스)을 큰 것과 작은 것으로 올리고 경로를 돌려준다 */
+async function bannerPair(c,mo){
+  const path=`banner/${uid()}_b.jpg`,m=await shrinkPhoto(c,mo?1000:1600);
+  const errs=await Promise.all([bannerUp(path,c,.8),bannerUp(bannerSmall(path,'m'),m,.78)]),error=errs.find(Boolean);
+  return error?{error}:{path};
+}
+async function bannerCrop(b){
+  if(PREVIEW||!b.photo||b.photoM||!bannerText(b)||!/_b\.jpg$/.test(b.photo))return'';
+  const r=await netFetch(photoUrl(b.photo));if(!r.ok)return'사진을 받지 못했어요';
+  const im=await createImageBitmap(await r.blob()),x=bannerPos(b).x,w=Math.min(im.width,Math.round(im.height*.8)),h=Math.min(im.height,Math.round(w/.8)),k=Math.min(1,1000/w);
+  const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+  c.getContext('2d').drawImage(im,(im.width-w)*x/100,(im.height-h)/2,w,h,0,0,c.width,c.height);im.close();
+  return bannerUp(bannerSmall(b.photo,'p'+x),c,.8);
+}
+/* 예전에 올린 배너를 가벼운 사진으로 바꾼다. 관리 사이트를 열 때 한 번만 하고, 원래 사진 파일은 지우지 않는다 */
+async function bannerLighten(){
+  for(const id of bannerList().filter(b=>b.photo&&(!/_b\.jpg$/.test(b.photo)||b.photoM&&!/_b\.jpg$/.test(b.photoM))).map(b=>b.id)){
+    const b=bannerList().find(x=>x.id===id),old={photo:b.photo,photoM:b.photoM},v={};
+    for(const k of['photo','photoM']){if(!b[k]||/_b\.jpg$/.test(b[k]))continue;
+      const r=await netFetch(photoUrl(b[k]));if(!r.ok)return;
+      const p=await bannerPair(await shrinkPhoto(await r.blob(),BANNER_PC[0]),k==='photoM');if(p.error)return;v[k]=p.path}
+    if(await bannerCrop({...b,...v}))return;
+    const now=bannerList().find(x=>x.id===id); // 그 사이 고쳤으면 건드리지 않는다
+    if(!now||now.photo!==old.photo||now.photoM!==old.photoM||BN?.id===id&&$('#modalBg').classList.contains('on'))continue;
+    Object.assign(now,v);save();
+  }
+}
+/* 보관함은 한 장에 2MB까지라 넘으면 화질을 조금씩 낮춘다(photoBlob). */
+async function putBanner(f,mo){
   let c;try{c=await shrinkPhoto(f,BANNER_PC[0])}catch(e){return{bad:true}}
   const size={w:c.width,h:c.height};
   if(PREVIEW)return{path:c.toDataURL('image/jpeg',.86),...size};
-  let blob;for(const q of[.86,.76,.64,.5]){blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q));if(blob.size<2e6)break}
-  const path=`banner/${uid()}.jpg`,{error}=await SB.storage.from('item-photos').upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000'});
-  return error?{error:error.message}:{path,...size};
+  try{return{...await bannerPair(c,mo),...size}}catch(e){return{error:e.message}}
 }
-function bannerSave(){
+async function bannerSave(){
   if(BN_BUSY){alert('사진을 올리는 중이에요. 잠시 후 저장해 주세요.');return}
   if(!BN.photo){alert('PC용 사진을 골라주세요');return}
   if(BN.link&&!BN.btn.trim()){alert('버튼 글을 입력하거나, 버튼을 누르면 칸을 "버튼 없음"으로 바꿔주세요');return}
-  const v={...BN,title:BN.title.trim(),sub:BN.sub.trim(),btn:BN.link?BN.btn.trim():'',alt:BN.alt.trim()},l=bannerList(),i=l.findIndex(b=>b.id===v.id);
+  const v={...BN,title:BN.title.trim(),sub:BN.sub.trim(),btn:BN.link?BN.btn.trim():'',alt:BN.alt.trim()};
+  const me=BN;BN_BUSY='crop';$('#bnSave').disabled=true;await within(bannerCrop(v),20000,'').catch(()=>{});BN_BUSY=''; // 못 잘라도 고객용 사이트는 PC용 사진을 쓴다
+  if(BN!==me||!$('#bnSave')||!$('#modalBg').classList.contains('on'))return;$('#bnSave').disabled=false;
+  const l=bannerList(),i=l.findIndex(b=>b.id===v.id);
   if(i>=0)l[i]=v;else if(l.length>=BANNER_MAX){alert(`배너는 ${BANNER_MAX}장까지 넣을 수 있어요`);return}else l.push({...v,id:uid()});
   save();closeModal();toast('배너를 저장했어요');renderBanner();
 }

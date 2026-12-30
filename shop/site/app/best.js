@@ -12,7 +12,7 @@ function bestRoll({el,ico,card,name,head}){
   const turn=k=>{for(;k>0;k--)track.append(track.firstElementChild);for(;k<0;k++)track.prepend(track.lastElementChild)};
   function settle(){ // 안 보이는 카드는 키보드로 들어가지 않게 하고, 다음에 나올 사진은 미리 받는다. 화면에 아직 안 보이는 줄은 미리 받지 않는다
     const v=Math.ceil(fits());
-    [...track.children].forEach((c,i)=>{c.inert=i>=v;const im=c.querySelector('img');if(im&&seen&&i<v+2)im.loading='eager'});
+    [...track.children].forEach((c,i)=>{c.inert=i>=v;const im=c.querySelector('img');if(im&&i>=v)im.fetchPriority='low';if(im&&seen&&i<v+2)im.loading='eager'});
     const last=track.lastElementChild.querySelector('img');if(last&&seen)last.loading='eager';
     el.classList.toggle('still',!rolls());
     const bar=el.querySelector('.bt-bar i');bar.style.width=100/n+'%';bar.style.left=at*100/n+'%';

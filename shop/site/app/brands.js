@@ -29,6 +29,10 @@ function brandFind(v,index){
 }
 /* 검색용 글자: 대표 이름과 다른 표기를 모두 이어 붙인다 */
 function brandText(v,index){
-  const b=v&&brandFind(v,index),names=[v||'',...(b?[b.name,...brandAliases(b)]:[])];
-  return[...names,...names.map(n=>n.replace(/\s/g,''))].join(' ').toLowerCase();
+  const kept=index.text||=new Map();let t=kept.get(v); // 품목이 많아도 브랜드마다 한 번만 만든다
+  if(t===undefined){
+    const b=v&&brandFind(v,index),names=[v||'',...(b?[b.name,...brandAliases(b)]:[])];
+    kept.set(v,t=[...names,...names.map(n=>n.replace(/\s/g,''))].join(' ').toLowerCase());
+  }
+  return t;
 }

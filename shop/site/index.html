@@ -6,14 +6,14 @@
 <title>DEBLANC</title>
 <meta name="description" content="물품을 찾아보고, 주문하신 물건의 배송과 통관 상태를 확인하세요.">
 <meta name="referrer" content="no-referrer">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=Noto+Serif+KR:wght@400;500&display=swap">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://yvfxoaloakxlehzuvzui.supabase.co" crossorigin>
 <link rel="preconnect" href="https://yvfxoaloakxlehzuvzui.supabase.co">
-<!-- 화면에 나온 글자만 조각으로 받는 글꼴. 통째로 받는 글꼴(굵기마다 약 770KB)은 휴대폰에서 상품 사진을 늦춘다 -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<!-- 배너와 첫 화면 상품을 가장 먼저 부르고, 글꼴은 화면을 막지 않게 붙인다. 화면 모양(style.css)보다 앞에 있어야 기다리지 않는다 -->
+<script src="app/config.js"></script>
+<script src="app/early.js"></script>
 <link rel="stylesheet" href="app/style.css">
 </head>
 <body>
@@ -49,7 +49,6 @@
 <dialog id="paste" aria-labelledby="psName"></dialog>
 <dialog id="zoom" aria-label="사진 크게 보기"></dialog>
 <p id="say" role="status" popover="manual" hidden></p>
-<script src="app/config.js"></script>
 <script src="app/art.js"></script>
 <script src="app/brands.js"></script>
 <script src="app/banner.js"></script>

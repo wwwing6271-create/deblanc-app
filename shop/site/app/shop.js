@@ -1,4 +1,4 @@
-/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql, 베스트는 setup/7_베스트_설정.sql, 공지는 setup/8_공지_설정.sql, 빠른 목록은 setup/9_빠른목록_설정.sql */
+/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql, 베스트는 setup/7_베스트_설정.sql, 공지는 setup/8_공지_설정.sql, 빠른 목록은 setup/9_빠른목록_설정.sql, 첫 화면 한 번에 받기는 setup/10_속도_설정.sql */
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,9 +11,14 @@ async function rpc(fn,args={}){
 const photo=p=>/^data:image\//.test(p)?p:`${CONFIG.SUPABASE_URL}/storage/v1/object/public/item-photos/${p.split('/').map(encodeURIComponent).join('/')}`;
 const small=p=>photo(p.replace(/_t\.jpg$/,'_s.jpg')); // 작은 사진이 함께 올라간 것만 작은 사진을 쓴다(관리 사이트 items.js와 같은 규칙)
 const mid=p=>photo(p.replace(/_2k_t\.jpg$/,'_2k_m.jpg')); // 목록과 상품 창에는 중간 사진, 확대할 때만 큰 사진
-const tiny=p=>photo(p.replace(/_2k_t\.jpg$/,'_2k_c.jpg')); // 목록 카드에는 카드 크기의 가벼운 사진. 아직 없는 품목은 아래 error에서 중간 사진으로 바꾼다
+/* 목록 카드에는 카드 크기의 가벼운 사진. 예전에 올려 아직 없는 품목은 아래 error에서 중간 사진으로 바꾼다.
+   없는 사진을 물어보느라 늦지 않게, 두 번 없다고 나오면 하루 동안 예전 사진은 바로 중간 사진을 쓴다(파일 이름 앞부분이 올린 때다) */
+const CARD_FROM=Date.UTC(2026,11,27,15); // 12/28 0시(한국)부터 올린 것은 카드 사진이 반드시 있다
+let NOCARD=0;try{NOCARD=Date.now()-localStorage.getItem('dbl_nocard')<864e5?2:0}catch(e){}
+const isOld=p=>!(parseInt((p.split('/').pop()||'').slice(0,8),36)>=CARD_FROM);
+const tiny=p=>NOCARD>1&&isOld(p)?mid(p):photo(p.replace(/_2k_t\.jpg$/,'_2k_c.jpg'));
 const kind=c=>/지갑/.test(c)?'wallet':/신발|슈즈/.test(c)?'shoe':/액세서리|스카프|의류/.test(c)?'scarf':/백팩/.test(c)?'pack':'flap';
-const pic=(p,cat,alt='')=>p?`<img src="${esc(mid(p))}" data-full="${esc(photo(p))}" alt="${esc(alt)}" loading="lazy">`:art(kind(cat||''),'#bfae95');
+const pic=(p,cat,alt='',back='')=>p?`<img src="${esc(mid(p))}" data-full="${esc(photo(p))}" alt="${esc(alt)}" ${back?`fetchpriority="high" style="background:url(&quot;${esc(back)}&quot;) center/cover"`:'loading="lazy"'}>`:art(kind(cat||''),'#bfae95');
 const cardPic=(p,cat,alt='')=>p?`<img src="${esc(tiny(p))}" data-mid="${esc(mid(p))}" data-full="${esc(photo(p))}" alt="${esc(alt)}" loading="lazy">`:pic(p,cat,alt);
 
 const ico=(d,x='')=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${x}<path d="${d}"/></svg>`;
@@ -78,24 +83,40 @@ const once=l=>{const s=new Set();return l.filter(p=>!s.has(p.key)&&s.add(p.key))
 /* 선택 칸을 새 목록으로 채운다. 손님이 고르던 값은 그대로 둔다 */
 function fill(el,first,list){const was=el.value;el.innerHTML=first+list.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('');if(list.includes(was))el.value=was}
 function setCatalog(c){
-  CAT=c={...c,items:cutNames(c.items)};BYID=new Map(c.items.map(p=>[p.id,p]));
+  const was=BYID;CAT=c={...c,items:cutNames(c.items)};BYID=new Map(c.items.map(p=>[p.id,p]));
+  was.forEach((o,id)=>{const p=BYID.get(id);if(p&&o.photos.length>1&&o.photos.length===p.n&&o.photos[0]===p.photos[0])p.photos=o.photos}); // 이미 받은 사진 목록은 다시 받지 않는다
   GROUPS=new Map();c.items.forEach(p=>{p.key=groupKey(p);GROUPS.has(p.key)?GROUPS.get(p.key).push(p):GROUPS.set(p.key,[p])});
-  fill($('#brand'),'<option value="">모든 브랜드</option>',[...new Set(c.items.map(p=>p.brand).filter(Boolean))].sort());
+  fill($('#brand'),'<option value="">모든 브랜드</option>',[...new Set(c.part?c.part.brands.map(b=>b[0]):c.items.map(p=>p.brand))].filter(Boolean).sort());
   fill($('#cat'),'<option value="전체">모든 분류</option>',[...new Set(c.items.map(p=>p.category).filter(Boolean))]);
   $('#biz').textContent=CAT.biz;$('#biz').hidden=!CAT.biz;
 }
+/* 첫 화면 자료(배너, 공지, 베스트, 브랜드마다 최근 상품)를 한 번에 받은 것. early.js가 먼저 불러 둔다.
+   서버 설정(setup/10) 전이거나 받지 못하면 null이고, 그때는 예전처럼 하나씩 부른다 */
+const HOME=(window.EARLY?.home||Promise.reject()).catch(()=>null);
+/* 전체 목록은 첫 화면의 사진이 다 나온 뒤에 받는다. 손님이 먼저 찾기 시작하면 바로 받는다 */
+let NEED=()=>{};
+function quiet(){return new Promise(ok=>{
+  NEED=ok;const end=Date.now()+4000;
+  const look=()=>{const wait=[...document.querySelectorAll('#bn .on img,#best img,#fresh img')].some(i=>{const r=i.getBoundingClientRect();return!i.complete&&r.width&&r.top<innerHeight&&r.bottom>0&&r.left<innerWidth});
+    if((!wait&&!$('#bn').classList.contains('wait'))||Date.now()>end)ok();else setTimeout(look,150)};
+  setTimeout(look,300);
+})}
 async function loadCatalog(){
   LOADERR=false;
   const kept=CAT?null:keptList();if(kept)setCatalog(kept);
   find();land();
+  const h=CAT&&!kept?null:await HOME;
   // 베스트는 없어도 되는 자료라 3초까지만 기다리고, 서버 설정 전이거나 불러오지 못하면 보이지 않는다
-  const best=Promise.race([rpc('shop_best'),new Promise((_,no)=>setTimeout(no,3000))]).catch(()=>[]);
-  let same=false;
-  try{
+  const best=h?.best||Promise.race([rpc('shop_best'),new Promise((_,no)=>setTimeout(no,3000))]).catch(()=>[]);
+  let same=!!kept&&!!h?.ver&&kept.ver===h.ver; // 목록이 지난번과 같으면 다시 받지 않는다
+  if(same)Object.assign(CAT,{chat:h.chat,biz:h.biz});
+  else if(!CAT&&h?.home){setCatalog({chat:h.chat,biz:h.biz,items:h.home.items,part:h.home});BEST=h.best||[];find();land()}
+  if(CAT?.part&&isHome())await quiet();
+  if(!same)try{
     const c=await getList(),t=JSON.stringify(c);
     same=!!kept&&t===JSON.stringify(kept);
     if(!same){setCatalog(c);if(!window.SHOP_MOCK)try{localStorage.setItem(KEEP,t)}catch(e){try{localStorage.removeItem(KEEP)}catch(x){}}}
-  }catch(e){LOADERR=!CAT}
+  }catch(e){LOADERR=!CAT||!!CAT.part}
   land();
   BEST=await best;if(!Array.isArray(BEST))BEST=[];
   if(!same||BEST.length)find(); // 바뀐 것이 없으면 다시 그리지 않는다
@@ -103,10 +124,26 @@ async function loadCatalog(){
 }
 const photoN=p=>p.n??p.photos.length;
 /* 상품의 사진 전부. 한 번 받으면 다시 받지 않는다 */
-async function photosOf(p){
-  if(photoN(p)>p.photos.length){const l=await rpc('shop_item',{p_id:p.id});if(Array.isArray(l)&&l.length)p.photos=l;p.n=p.photos.length}
-  return p.photos;
+const ASKED=new Map(); // 받는 중인 것은 함께 기다린다
+function photosOf(p){
+  if(photoN(p)<=p.photos.length)return Promise.resolve(p.photos);
+  if(!ASKED.has(p.id))ASKED.set(p.id,rpc('shop_item',{p_id:p.id}).then(l=>{if(Array.isArray(l)&&l.length)p.photos=l;p.n=p.photos.length;return p.photos}).finally(()=>ASKED.delete(p.id)));
+  return ASKED.get(p.id).then(l=>{p.photos=l;p.n=l.length;return l});
 }
+/* ---------- 사진 미리 받기 ----------
+   누를 것 같은 상품과 다음에 볼 사진을 먼저 받아 두면 눌렀을 때 바로 나온다. 데이터 절약을 켠 손님에게는 하지 않는다. */
+const AHEAD=new Set(),SAVER=!!navigator.connection?.saveData;
+function ahead(p){if(!p||SAVER||window.SHOP_MOCK||AHEAD.has(p))return;AHEAD.add(p);const i=new Image();i.fetchPriority='low';i.src=mid(p)}
+let HOVER_T=0;
+document.addEventListener('pointerover',e=>{
+  if(e.pointerType!=='mouse')return;clearTimeout(HOVER_T);
+  const b=e.target.closest?.('[data-item],[data-opt],[data-ph]');if(!b)return;
+  HOVER_T=setTimeout(()=>{ // 스쳐 지나가는 것은 받지 않는다
+    if(b.dataset.ph!=null)return ahead($('#dlg')._p?.photos[+b.dataset.ph]);
+    const p=itemOf(b.dataset.item||b.dataset.opt);if(p){ahead(p.photos[0]);photosOf(p).catch(()=>{})}
+  },90);
+});
+document.addEventListener('pointerdown',e=>{const b=e.target.closest?.('[data-item],[data-opt]'),p=b&&itemOf(b.dataset.item||b.dataset.opt);if(p)photosOf(p).catch(()=>{})},{passive:true});
 $('#sort').innerHTML='<option value="new">최근 등록순</option><option value="name">이름순</option>';
 $('#brand').innerHTML='<option value="">모든 브랜드</option>';$('#cat').innerHTML='<option value="전체">모든 분류</option>';
 /* 카드 사진 아래쪽에 다른 옵션의 작은 사진과 개수 */
@@ -129,6 +166,7 @@ const rowNear=new IntersectionObserver(a=>a.forEach(e=>{if(e.isIntersecting){row
 function drawRow(r){r.show(r.items.slice(0,FRESH_N),r.brand);hearts(r.el);bagMarks(r.el)}
 /* 브랜드가 많아도 가볍게, 화면에 가까워진 줄만 그린다. 최근에 제품을 올린 브랜드가 위에 온다 */
 function drawFresh(){
+  const total=new Map(CAT.part?.brands||[]); // 아직 전체 목록을 받기 전이면 서버가 센 상품 수를 쓴다
   const m=new Map();once(CAT.items).forEach(p=>{const k=p.brand||'';m.has(k)?m.get(k).push(p):m.set(k,[p])});
   if(m.has('')){const x=m.get('');m.delete('');m.set('',x)} // 브랜드를 적지 않은 제품은 맨 아래
   ROLLS.forEach((r,b)=>{if(!m.has(b)){rowNear.unobserve(r.el);r.el.remove();ROLLS.delete(b)}});
@@ -137,25 +175,26 @@ function drawFresh(){
     let r=ROLLS.get(brand);const name=brand||'그 밖의 제품';
     if(!r){
       const el=document.createElement('section');el.className='best';el.setAttribute('aria-label',`${name} 최근 제품`);
-      r={el,brand,items,on:false};ROLLS.set(brand,r);
-      r.show=bestRoll({el,ico,card,name:`${name} 최근 제품`,head:()=>`<h2>${esc(name)}</h2><p>최근 등록 제품</p>${brand&&r.items.length>1?`<button class="more" data-br="${esc(brand)}">${num(r.items.length)}개 모두 보기</button>`:''}`});
+      r={el,brand,items,n:0,on:false};ROLLS.set(brand,r);
+      r.show=bestRoll({el,ico,card,name:`${name} 최근 제품`,head:()=>`<h2>${esc(name)}</h2><p>최근 등록 제품</p>${brand&&r.n>1?`<button class="more" data-br="${esc(brand)}">${num(r.n)}개 모두 보기</button>`:''}`});
       rowNear.observe(el);
     }
-    const was=r.items.length;r.items=items;
+    const was=r.n;r.items=items;r.n=total.get(brand)??items.length;
     if($('#fresh').children[at]!==r.el)$('#fresh').insertBefore(r.el,$('#fresh').children[at]||null);
     at++;
-    if(r.on){drawRow(r);const b=r.el.querySelector('[data-br]');if(b&&was!==items.length)b.textContent=`${num(items.length)}개 모두 보기`}
+    if(r.on){drawRow(r);const b=r.el.querySelector('[data-br]');if(b&&was!==r.n)b.textContent=`${num(r.n)}개 모두 보기`}
   });
 }
 function drawHome(){
-  $('#guide').innerHTML=`전체 <b>${num(GROUPS.size)}개</b> 제품 중에서 찾아드려요.`;
+  $('#guide').innerHTML=`전체 <b>${num(CAT.part?.n??GROUPS.size)}개</b> 제품 중에서 찾아드려요.`;
   showBest(once(CAT.items.filter(p=>BEST.includes(p.id)).sort((a,b)=>BEST.indexOf(a.id)-BEST.indexOf(b.id))),'');
   $('#count').textContent='';$('#list').innerHTML='';
   F.size=cols()*ROWS;$('#fresh').hidden=false;drawFresh();hearts($('#best'));bagMarks();
 }
 const toHome=()=>Object.assign(F,{q:'',cat:'전체',brand:'',sort:'new',page:1,all:false});
 function find(){
-  if(!CAT){showBest([],'');$('#fresh').hidden=$('#cnt').hidden=true;$('#count').textContent='';$('#list').innerHTML=`<div class="none"><p>${LOADERR?'제품을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'제품을 불러오는 중이에요.'}</p>${LOADERR?'<button class="btn line" id="reload">다시 불러오기</button>':''}</div>`;return}
+  const part=!!CAT?.part&&!isHome();if(part)NEED(); // 첫 화면 것만 받은 상태에서 찾기 시작했다
+  if(!CAT||part){showBest([],'');$('#fresh').hidden=$('#cnt').hidden=true;$('#count').textContent='';$('#list').innerHTML=`<div class="none"><p>${LOADERR?'제품을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'제품을 불러오는 중이에요.'}</p>${LOADERR?'<button class="btn line" id="reload">다시 불러오기</button>':''}</div>`;return}
   const home=isHome();$('#vFind').classList.toggle('home',home);
   $('#listTop').textContent=home?'어떤 제품을 찾으세요?':'제품';$('#guide').hidden=!home;$('#cnt').hidden=home||!CAT.items.length;if(!home)$('#fresh').hidden=true;
   // 검색 칸은 조건이 실제로 바뀌었을 때만 맞춘다. 손님이 고르는 중에 목록이 새로 와도 지워지지 않게
@@ -191,7 +230,7 @@ function bannerGo(link){
   find();push('#find');$('#listTop').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 }
 /* 작은 사진 줄. 아직 못 받은 사진은 빈칸으로 자리를 잡아 두어 화면이 밀리지 않게 한다 */
-const thumbs=p=>Array.from({length:photoN(p)},(_,i)=>{const x=p.photos[i];return x?`<button data-ph="${i}" aria-pressed="${i===($('#dlg')._i||0)}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" data-full="${esc(photo(x))}" alt="" loading="lazy"></button>`:'<button disabled aria-hidden="true"></button>'}).join('');
+const thumbs=p=>Array.from({length:photoN(p)},(_,i)=>{const x=p.photos[i];return x?`<button data-ph="${i}" aria-pressed="${i===($('#dlg')._i||0)}" aria-label="사진 ${i+1}"><img src="${esc(small(x))}" data-full="${esc(photo(x))}" alt="" loading="lazy" ${i>5?'fetchpriority="low"':''}></button>`:'<button disabled aria-hidden="true"></button>'}).join('');
 /* 상품 창의 옵션 고르기. 누르면 사진, 하트, 문의 글이 그 옵션의 것으로 바뀐다 */
 const optPick=p=>{const o=optsOf(p);return o.length<2?'':`<div class="opt" role="group" aria-label="옵션 고르기"><p><b>${num(o.length)}가지</b> 중에서 골라 주세요</p><div>${o.map((x,i)=>`<button data-opt="${esc(x.id)}" aria-pressed="${x===p}" aria-label="옵션 ${i+1}">${x.photos[0]?`<img src="${esc(small(x.photos[0]))}" data-full="${esc(photo(x.photos[0]))}" alt="" loading="lazy">`:art(kind(x.category||''),'#bfae95')}</button>`).join('')}</div></div>`};
 function optGo(id){const at=$('#dlg').scrollTop,was=$('#dlg .opt>div').scrollTop;detail(id);put({...cur,w:cur.w.map(x=>x[0]==='dlg'?['dlg',id]:x)});$('#dlg').scrollTop=at;$('#dlg .opt>div').scrollTop=was;$('#dlg .opt [aria-pressed=true]').focus({preventScroll:true})}
@@ -200,7 +239,7 @@ function detail(id){
   // 링크(/p/품목 번호)를 함께 보내면 카카오톡이 상품 이름과 사진을 미리보기로 붙인다. 그 주소는 shop/netlify/edge-functions/item.js가 답한다
   const text=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 문의드려요.\n${CONFIG.SITE}/p/${encodeURIComponent(p.id)}`;
   $('#dlg')._i=0;
-  $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name)}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${photoN(p)>1?`<div class="thumbs">${thumbs(p)}</div>`:''}</div>
+  $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name,p.photos[0]&&tiny(p.photos[0]))}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${photoN(p)>1?`<div class="thumbs">${thumbs(p)}</div>`:''}</div>
   <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><div class="ph"><p class="big">가격 문의</p>${heartBtn(p)}</div>${optPick(p)}${p.desc?`<p>${esc(p.desc)}</p>`:''}
   ${p.category?`<dl><dt>분류</dt><dd>${esc(p.category)}</dd></dl>`:''}
   <div class="askbox"><p class="fine">${CAT.chat?'버튼을 누르면 아래 글이 복사돼요. 카카오톡 채팅방에 붙여넣어 보내주세요.':'아래 글을 복사해 주문하시던 채널로 보내주세요.'}</p><p class="asktx" id="askTx">${esc(text)}</p></div>
@@ -211,7 +250,8 @@ function detail(id){
   if(photoN(p)>p.photos.length)photosOf(p).catch(()=>{}).then(()=>{ // 받지 못하면 빈칸을 걷고 대표 사진만 보인다. 다시 열면 다시 받는다
     const t=$('#dlg .thumbs');if($('#dlg')._p!==p||!t)return;
     if(p.photos.length>1)t.innerHTML=thumbs(p);else t.remove();
-  });
+    next(p,0);
+  });else next(p,0);
 }
 /* 문의 글을 복사한다. 인스타그램 같은 앱 안의 브라우저는 새 복사 기능이 막혀 있을 수 있어 예전 방식을 먼저 쓴다 */
 async function copyText(t){
@@ -276,7 +316,7 @@ function bagAsk(){
 }
 /* 문의 글의 링크로 들어오면(#item/품목 번호, 여러 개면 쉼표로 이어짐) 그 상품 창이나 목록을 연다 */
 function openLinked(){
-  const m=/^#item\/(.+)$/.exec(location.hash);if(!m||!CAT)return;
+  const m=/^#item\/(.+)$/.exec(location.hash);if(!m||!CAT||CAT.part)return;
   let ids=[];try{ids=[...new Set(decodeURIComponent(m[1]).split(',').filter(Boolean))].slice(0,BAG_MAX)}catch(e){}
   put(cur,'#find'); // 창을 닫고 새로고침했을 때 다시 열리지 않게
   if(document.querySelector('dialog[open]'))return;
@@ -284,13 +324,15 @@ function openLinked(){
   if(ids.length<2)return win('dlg',ids[0]);
   win('bag',ids);
 }
-function pick(i){ // 상세 화면의 큰 사진을 i번째로 바꾼다
-  const p=$('#dlg')._p;$('#dlg')._i=i;$('#big').innerHTML=pic(p.photos[i],p.category,p.name);
+/* 지금 사진을 다 받은 뒤 다음 사진을 미리 받는다 */
+function next(p,i){const m=$('#big img'),go=()=>{if($('#dlg')._p===p&&$('#dlg').open)ahead(p.photos[i+1])};if(!m)return;if(m.complete)go();else m.addEventListener('load',go,{once:true})}
+function pick(i){ // 상세 화면의 큰 사진을 i번째로 바꾼다. 다 받을 때까지는 작은 사진을 늘려 보인다
+  const p=$('#dlg')._p;$('#dlg')._i=i;$('#big').innerHTML=pic(p.photos[i],p.category,p.name,i?small(p.photos[i]):tiny(p.photos[0]));next(p,i);
   document.querySelectorAll('[data-ph]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.ph===i));
 }
 
 /* 카드 사진이 아직 없으면 중간 사진으로, 중간·작은 사진 파일도 없으면(백업에서 되살린 경우 등) 큰 사진으로 바꿔 보여준다 */
-addEventListener('error',e=>{const i=e.target;if(!(i instanceof HTMLImageElement))return;const m=i.dataset.mid;delete i.dataset.mid;if(m&&i.src!==m)i.src=m;else if(i.dataset.full&&i.src!==i.dataset.full)i.src=i.dataset.full},true);
+addEventListener('error',e=>{const i=e.target;if(!(i instanceof HTMLImageElement))return;const m=i.dataset.mid;delete i.dataset.mid;if(m&&i.src!==m){i.src=m;if(!NOCARD||NOCARD<2){NOCARD++;if(NOCARD>1)try{localStorage.setItem('dbl_nocard',Date.now())}catch(e){}}}else if(i.dataset.full&&i.src!==i.dataset.full)i.src=i.dataset.full},true);
 
 /* ---------- 사진 크게 보기 ---------- */
 const Z={p:null,i:0,on:false,moved:false}; // on: 한 번 더 확대한 상태
@@ -300,7 +342,7 @@ function zoomOpen(i){
   <div class="zw"><div class="zv" id="zv"><img id="zi" alt="${esc(p.name)}" draggable="false"><p class="fine" id="ze" role="alert" hidden>사진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p></div>${many?`<button class="zb prev" data-zs="-1" aria-label="이전 사진">${ico('M15 4l-8 8 8 8')}</button><button class="zb next" data-zs="1" aria-label="다음 사진">${ico('M9 4l8 8-8 8')}</button>`:''}</div>`;
   const im=$('#zi'),v=$('#zv');
   im.onload=()=>{im.style.visibility='';$('#zk').disabled=false;zoomFit()};
-  im.onerror=()=>{im.hidden=true;$('#ze').hidden=false};
+  im.onerror=()=>{const f=photo(Z.p.photos[Z.i]);if(im.src!==f){im.src=f;return}im.hidden=true;$('#ze').hidden=false};
   // 마우스로 끌어서 옮긴다. 손가락은 브라우저의 스크롤을 그대로 쓴다
   let d=null,t=null;
   v.onpointerdown=e=>{Z.moved=false;d=Z.on&&e.pointerType==='mouse'&&e.button===0?{x:e.clientX,y:e.clientY,l:v.scrollLeft,t:v.scrollTop}:null};
@@ -313,7 +355,11 @@ function zoomOpen(i){
 }
 function zoomShow(i){
   const im=$('#zi');Z.i=i;Z.on=false;
-  im.hidden=false;im.style.visibility='hidden';$('#ze').hidden=true;$('#zk').disabled=true;$('#zk').textContent='더 크게';im.src=photo(Z.p.photos[i]);
+  im.hidden=false;im.style.visibility='hidden';$('#ze').hidden=true;$('#zk').disabled=true;$('#zk').textContent='더 크게';
+  // 상품 창에서 이미 받은 중간 사진을 먼저 보이고, 큰 사진을 다 받으면 바꾼다
+  const x=Z.p.photos[i],full=photo(x),big=new Image();
+  im.src=mid(x);
+  if(mid(x)!==full){big.onload=()=>{if($('#zi')===im&&Z.i===i&&!im.hidden)im.src=full};big.src=full}
   if($('#zn'))$('#zn').textContent=`${i+1} / ${Z.p.photos.length}`;
 }
 function zoomGo(n){const c=Z.p.photos.length;if(c>1){zoomShow((Z.i+n+c)%c);pick(Z.i)}}
@@ -551,9 +597,9 @@ document.addEventListener('click',e=>{
   else if(b.id==='copy')ask($('#askTx').textContent);
   else if(b.id==='psClose')$('#paste').close();
 });
-const drawNotice=notices({el:$('#vNotice'),strip:$('#strip'),load:()=>rpc('shop_notices'),photo,esc,ico});
+const drawNotice=notices({el:$('#vNotice'),strip:$('#strip'),load:()=>HOME.then(h=>h?.notices||rpc('shop_notices')),photo,esc,ico});
 function route(){const v=viewOf();$('#vFind').hidden=v!=='find';$('#vOrder').hidden=v!=='order';$('#vNotice').hidden=v!=='notice';if(v==='notice')drawNotice();
   document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));bagMarks();scrollTo(0,0)}
 start();order();route();loadCatalog().then(()=>{wins(cur.w);openLinked();loadLikes()});
-banner({el:$('#bn'),load:()=>rpc('shop_banners'),photo,esc,ico,go:bannerGo});
+banner({el:$('#bn'),load:()=>HOME.then(h=>h?.banners||rpc('shop_banners')),photo,esc,ico,go:bannerGo});
 }

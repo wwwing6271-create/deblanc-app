@@ -6,7 +6,8 @@
      opt.multi를 켜면 Ctrl+클릭(하나씩 더하고 빼기)과 Shift+클릭(사이 모두)으로 여러 행을 고른다.
 */
 const IS_TOUCH=matchMedia('(pointer:coarse)').matches;
-const GRIDS={};   // id -> {cols,rows,opt,sort,dir,picks(고른 행 id),anchor(Shift 범위의 시작 행)}
+const GRID_STEP=150;    // 표는 이만큼씩 그리고, 끝까지 내리면 이어서 그린다(전체 품목을 한꺼번에 그리면 몇 초씩 멈춘다)
+const GRIDS={};   // id -> {cols,rows,opt,sort,dir,picks(고른 행 id),anchor(Shift 범위의 시작 행),shown(그려 둔 행 수)}
 const lc=s=>String(s??'').toLowerCase();
 const has=(hay,q)=>!q||lc(hay).includes(lc(q).trim());
 const monthsAgo=n=>{const d=new Date();d.setMonth(d.getMonth()-n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -37,7 +38,9 @@ function grid(id,cols,rows,opt={}){
   const ids=new Set(rows.map(r=>r.id));g.picks=new Set([...g.picks||[]].filter(x=>ids.has(x))); // 화면에서 사라진 행은 선택에서도 뺀다
   if(g.sort){const c=cols.find(c=>c.k===g.sort);if(c){const v=c.val||(r=>r[c.k]);rows.sort((a,b)=>{const x=v(a),y=v(b);return g.dir*(x>y?1:x<y?-1:0)})}}
   const head=cols.map(c=>`<th class="${c.n?'n':''}" style="${c.w?'width:'+c.w:''}" onclick="sortGrid('${id}','${c.k}')">${c.label}${g.sort===c.k?`<span class="arr">${g.dir<0?'▼':'▲'}</span>`:''}</th>`).join('');
-  const body=rows.map(r=>`<tr data-id="${esc(r.id)}" class="${g.picks.has(r.id)?'sel':''} ${opt.rowCls?opt.rowCls(r):''}">${cols.map(c=>`<td class="${c.n?'n':''} ${c.cls||''}">${c.render?c.render(r):esc(r[c.k]??'')}</td>`).join('')}</tr>`).join('');
+  const row=g.row=r=>`<tr data-id="${esc(r.id)}" class="${g.picks.has(r.id)?'sel':''} ${opt.rowCls?opt.rowCls(r):''}">${cols.map(c=>`<td class="${c.n?'n':''} ${c.cls||''}">${c.render?c.render(r):esc(r[c.k]??'')}</td>`).join('')}</tr>`;
+  g.shown=Math.min(rows.length,Math.max(GRID_STEP,g.shown||0)); // 저장한 뒤 다시 그려도 보던 자리까지는 그대로 있게
+  const body=rows.slice(0,g.shown).map(row).join('');
   const sums=opt.sums?`<tfoot><tr>${cols.map((c,i)=>`<td class="${c.n?'n':''}">${i===0?(opt.sumLabel||'합계'):(opt.sums[c.k]?opt.sums[c.k](rows):'')}</td>`).join('')}</tr></tfoot>`:'';
   return`<div class="grid-bar">${opt.idle?'':`<span class="cnt-label">조회 결과 <b>${rows.length.toLocaleString('ko-KR')}</b>건</span><span class="cnt-label" id="picks_${id}">${picksText(g)}</span><span class="hint-dbl">${IS_TOUCH?'행을 누르면 상세 보기':'더블클릭하면 상세 보기'+(opt.multi?' · Ctrl나 Shift를 누르고 클릭하면 여러 개 선택':'')}</span>`}<div class="grow"></div>${opt.actions||''}${opt.idle?'':`<button class="sm" onclick="gridCSV('${id}')">엑셀(CSV)</button>`}</div>
   <div class="grid-wrap">${rows.length?`<table class="grid" id="grid_${id}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${sums}</table>`:`<div class="empty">${opt.empty||'조건에 맞는 자료가 없습니다'}</div>`}</div>`;
@@ -54,6 +57,14 @@ function pickRow(g,id,add,range){
 }
 function bindGrid(id){
   const t=$('#grid_'+id);if(!t)return;const g=GRIDS[id],b=t.tBodies[0];
+  if(g.shown<g.rows.length){
+    const wrap=t.parentElement,inner=wrap.scrollHeight>wrap.clientHeight+1; // PC는 표 안에서, 휴대폰은 화면 전체가 내려간다
+    const near=new IntersectionObserver(a=>{if(!a[a.length-1].isIntersecting)return;near.disconnect();
+      if(!b.isConnected||GRIDS[id]!==g)return;
+      b.insertAdjacentHTML('beforeend',g.rows.slice(g.shown,g.shown+GRID_STEP).map(g.row).join(''));g.shown=Math.min(g.rows.length,g.shown+GRID_STEP);
+      if(g.shown<g.rows.length)near.observe(b.lastElementChild)},{root:inner?wrap:null,rootMargin:'1500px 0px'});
+    near.observe(b.lastElementChild); // 마지막 줄이 가까워지면 이어 그린다
+  }
   const keys=e=>({add:!!g.opt.multi&&(e.ctrlKey||e.metaKey),range:!!g.opt.multi&&e.shiftKey});
   b.addEventListener('mousedown',e=>{const k=keys(e);if(k.add||k.range)e.preventDefault()}); // 글자가 파랗게 선택되지 않게
   b.addEventListener('click',e=>{const tr=e.target.closest('tr');if(!tr)return;
@@ -62,7 +73,7 @@ function bindGrid(id){
     if(IS_TOUCH&&!k.add&&!k.range)g.opt.open(tr.dataset.id)});
   b.addEventListener('dblclick',e=>{const tr=e.target.closest('tr'),k=keys(e);if(tr&&!k.add&&!k.range){window.getSelection()?.removeAllRanges();g.opt.open(tr.dataset.id)}});
 }
-function sortGrid(id,k){const g=GRIDS[id];if(g.sort===k)g.dir*=-1;else{g.sort=k;g.dir=g.cols.find(c=>c.k===k)?.desc?-1:1}g.opt?.rerender?g.opt.rerender():render()}
+function sortGrid(id,k){const g=GRIDS[id];g.shown=0;if(g.sort===k)g.dir*=-1;else{g.sort=k;g.dir=g.cols.find(c=>c.k===k)?.desc?-1:1}g.opt?.rerender?g.opt.rerender():render()}
 function selected(id,what){
   const p=[...GRIDS[id]?.picks||[]];
   if(!p.length){toast(`먼저 표에서 ${what||'행'}을 선택하세요`);return null}
@@ -226,15 +237,21 @@ const SI_FIELDS=()=>[
   {k:'best',label:'베스트',type:'check',text:'베스트만 보기'},
   DEL_FIELD
 ];
+/* 품목마다의 판매 집계를 수주를 한 번만 훑어 만든다 */
+function allStats(){const m=new Map();
+  DB.orders.forEach(o=>{if(isCancel(o))return;const hit=new Set();o.lines.forEach(l=>{if(!l.itemId)return;let st=m.get(l.itemId);if(!st)m.set(l.itemId,st={qty:0,sales:0,cost:0,orders:0,last:''});
+    st.qty+=num(l.qty);st.sales+=lineSales(l);st.cost+=lineCost(l);if(!hit.has(st)){hit.add(st);st.orders++;if(o.date>st.last)st.last=o.date}})});
+  return id=>m.get(id)||{qty:0,sales:0,cost:0,orders:0,last:''}}
 function itemStats(id){const st={qty:0,sales:0,cost:0,orders:0,last:''};DB.orders.filter(o=>!isCancel(o)).forEach(o=>{let hit=false;o.lines.forEach(l=>{if(l.itemId!==id)return;hit=true;st.qty+=num(l.qty);st.sales+=lineSales(l);st.cost+=lineCost(l)});if(hit){st.orders++;if(o.date>st.last)st.last=o.date}});return st}
 /* 품목이 많으면 전체 목록이 무거워서, 처음에는 표를 비워 두고 [조회]를 눌렀을 때만(s.asked) 찾는다. [초기화]를 누르거나 다른 화면에 다녀오면 다시 비운다. */
 function renderItems(){
   const s=SI,bi=brandIndex(codeList('brand')),idle=!s.asked;
   if(!idle)loadLikes();
+  const stats=idle?null:allStats();
   const found=idle?[]:delSrc('items',s.del??'N').filter(i=>
     brandHas(i.brand,s.brand,bi)&&has(i.name,s.name)&&has(i.category,s.category)&&has(i.supplier,s.supplier)&&
     (!s.auto||(s.auto==='auto'?i.auto:!i.auto))&&(!s.pub||(s.pub==='Y')===(i.pub==='Y'))&&(!s.best||i.best==='Y'))
-    .map(i=>{const{cost:soldCost,...st}=itemStats(i.id);return{...i,...st,soldCost}}); // 판매 집계는 찾은 품목만
+    .map(i=>{const{cost:soldCost,...st}=stats(i.id);return{...i,...st,soldCost}}); // 판매 집계는 찾은 품목만
   const grouped=s.group!=='N',rows=(grouped?groupRows(found):found).filter(i=>!s.sold||(s.sold==='y'?i.qty>0:i.qty===0)); // 같은 상품은 한 줄로(group.js)
   const likes=r=>(r._m||[r]).reduce((a,x)=>a+likeN(x.id),0);
   const cols=[
@@ -278,5 +295,5 @@ function itemDetail(id){
 
 /* ---------- 검색 실행·초기화 ---------- */
 const SEARCH={orders:{get:()=>SO,reset:()=>{SO=SO_DEFAULT()}},customers:{get:()=>SC,reset:()=>{SC=SC_DEFAULT()}},items:{get:()=>SI,reset:()=>{SI=SI_DEFAULT()}}};
-function doSearch(id){const s=SEARCH[id].get();readSearch(id,s);s.asked=true;GRIDS[id]?.picks.clear();render()}
-function resetSearch(id){SEARCH[id].reset();GRIDS[id]?.picks.clear();render()}
+function doSearch(id){const s=SEARCH[id].get();readSearch(id,s);s.asked=true;if(GRIDS[id]){GRIDS[id].picks.clear();GRIDS[id].shown=0}render()}
+function resetSearch(id){SEARCH[id].reset();if(GRIDS[id]){GRIDS[id].picks.clear();GRIDS[id].shown=0}render()}
