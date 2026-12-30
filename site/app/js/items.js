@@ -74,13 +74,26 @@ async function loadLikes(){ // 품목 화면을 열 때 읽고, 1분 안에는 �
   const changed=JSON.stringify(data)!==JSON.stringify(LIKES);LIKES=data;
   if(changed&&TAB==='items'&&canRedraw())render();
 }
-function togglePub(id){
-  if(isGid(id)){const picks=itemPicks(),l=DB.items.filter(i=>picks.has(i.id)),on=l.some(i=>i.pub!=='Y'),todo=l.filter(i=>(i.pub==='Y')!==on);
-    if(!todo.length||!confirm(`이 상품의 옵션 ${todo.length}개를 ${on?'고객용 사이트에 공개할까요?':'고객용 사이트에서 숨길까요?'}`))return;
-    todo.forEach(i=>{i.pub=on?'Y':'N';if(on)i.pubAt=nowStamp()});save();toast(`옵션 ${todo.length}개를 ${on?'공개했어요':'숨겼어요'}`);render();return}
-  const i=DB.items.find(x=>x.id===id);if(!i)return;
-  if(i.pub==='Y')i.pub='N';else{i.pub='Y';i.pubAt=nowStamp()}
-  save();toast(i.pub==='Y'?'고객용 사이트에 공개했어요':'고객용 사이트에서 숨겼어요');render()}
+/* 고객 공개·숨김: 품목 하나는 바로 바꾸고, 여러 개(묶인 옵션 포함)는 공개할지 숨길지 물어본 뒤 한꺼번에 바꾼다.
+   공개와 비공개가 섞여 있을 때 뜻하지 않게 고객에게 공개되지 않도록 버튼을 둘로 나눈다. */
+let PUBS=null; // 바꿀 품목 번호
+function pubModal(){
+  const picks=itemPicks(),list=DB.items.filter(i=>picks.has(i.id)),n=x=>x.toLocaleString('ko-KR');
+  if(!list.length){toast(picks.size?'삭제된 품목은 공개할 수 없어요':'먼저 표에서 품목을 선택하세요');return}
+  PUBS=new Set(list.map(i=>i.id));
+  if(list.length===1)return pubSet(list[0].pub!=='Y');
+  const open=list.filter(i=>i.pub==='Y').length,hid=list.length-open,bare=list.filter(i=>i.pub!=='Y'&&!i.photos?.length).length;
+  openModal(`<h2>고객 공개·숨김 <button onclick="closeModal()">닫기</button></h2>
+  <p style="margin-top:0">선택한 품목 <b>${n(list.length)}개</b>를 한꺼번에 바꿔요. 지금 공개 ${n(open)}개, 비공개 ${n(hid)}개예요.</p>
+  ${bare?`<div class="hint">비공개 품목 중 ${n(bare)}개는 사진이 없어요.</div>`:''}
+  <div class="foot"><button onclick="closeModal()">취소</button><button onclick="pubSet(false)" ${open?'':'disabled'}>모두 숨기기</button><button class="primary" onclick="pubSet(true)" ${hid?'':'disabled'}>모두 공개</button></div>`);
+}
+function pubSet(on){
+  const list=DB.items.filter(i=>PUBS.has(i.id)),todo=list.filter(i=>(i.pub==='Y')!==on),many=PUBS.size>1;
+  todo.forEach(i=>{i.pub=on?'Y':'N';if(on)i.pubAt=nowStamp()});
+  if(todo.length)save();if(many)closeModal();render();
+  toast(!todo.length?'바뀐 품목이 없어요':(many?`품목 ${todo.length.toLocaleString('ko-KR')}개를 `:'')+(on?'고객용 사이트에 공개했어요':'고객용 사이트에서 숨겼어요'));
+}
 /* 베스트: 고객용 사이트 목록 위의 슬라이드에 나온다(최근에 지정한 것부터). 표에서 여러 개를 골라 한꺼번에 지정하거나 뺀다. */
 function toggleBest(){
   const picks=itemPicks(),list=DB.items.filter(i=>picks.has(i.id));
