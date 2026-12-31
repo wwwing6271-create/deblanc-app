@@ -22,6 +22,7 @@ const pic=(p,cat,alt='',back='')=>p?`<img src="${esc(mid(p))}" data-full="${esc(
 const cardPic=(p,cat,alt='')=>p?`<img src="${esc(tiny(p))}" data-mid="${esc(mid(p))}" data-full="${esc(photo(p))}" alt="${esc(alt)}" loading="lazy">`:pic(p,cat,alt);
 
 const ico=(d,x='')=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${x}<path d="${d}"/></svg>`;
+const SHARE=ico('M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12.5V20h14v-7.5'); // 공유하기
 const LENS=ico('M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6','<circle cx="10.5" cy="10.5" r="7"/>');
 
 /* ---------- 하트 ----------
@@ -260,10 +261,10 @@ function optGo(id){const at=$('#dlg').scrollTop,was=$('#dlg .opt>div').scrollTop
 function detail(id){
   const p=itemOf(id);if(!p)return;
   // 링크(/p/품목 번호)를 함께 보내면 카카오톡이 상품 이름과 사진을 미리보기로 붙인다. 그 주소는 shop/netlify/edge-functions/item.js가 답한다
-  const text=`안녕하세요, ${[p.brand,p.name].filter(Boolean).join(' ')} 문의드려요.\n${CONFIG.SITE}/p/${encodeURIComponent(p.id)}`;
+  const text=`안녕하세요, ${fullName(p)} 문의드려요.\n${linkOf([p])}`;
   $('#dlg')._i=0;
   $('#dlg').innerHTML=`<div class="dt"><div class="pic"><div class="shot"><div id="big">${pic(p.photos[0],p.category,p.name,p.photos[0]&&tiny(p.photos[0]))}</div>${p.photos[0]?`<button id="mag" aria-label="사진 크게 보기" title="사진 크게 보기">${LENS}</button>`:''}</div>${p.photos[0]?'':'<span class="soon">사진 준비 중</span>'}${photoN(p)>1?`<div class="thumbs">${thumbs(p)}</div>`:''}</div>
-  <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><div class="ph"><p class="big">가격 문의</p>${heartBtn(p)}</div>${optPick(p)}${p.desc?`<p>${esc(p.desc)}</p>`:''}
+  <div><span class="fine">${esc(p.brand)}</span><h2 id="dName">${esc(p.name)}</h2><div class="ph"><p class="big">가격 문의</p><div class="acts"><button class="shr" data-share="${esc(p.id)}">${SHARE}<span>공유하기</span></button>${heartBtn(p)}</div></div>${optPick(p)}${p.desc?`<p>${esc(p.desc)}</p>`:''}
   ${p.category?`<dl><dt>분류</dt><dd>${esc(p.category)}${p.sub?` &gt; ${esc(p.sub)}`:''}</dd></dl>`:''}
   <div class="askbox"><p class="fine">${CAT.chat?'버튼을 누르면 아래 글이 복사돼요. 카카오톡 채팅방에 붙여넣어 보내주세요.':'아래 글을 복사해 주문하시던 채널로 보내주세요.'}</p><p class="asktx" id="askTx">${esc(text)}</p></div>
   <button class="btn" id="copy">${CAT.chat?'이 상품 문의하기':'문의 글 복사하기'}</button>
@@ -275,6 +276,17 @@ function detail(id){
     if(p.photos.length>1)t.innerHTML=thumbs(p);else t.remove();
     next(p,0);
   });else next(p,0);
+}
+const fullName=p=>[p.brand,p.name].filter(Boolean).join(' ');
+const linkOf=l=>`${CONFIG.SITE}/p/${l.map(p=>encodeURIComponent(p.id)).join(',')}`;
+/* 공유하기. 휴대폰은 카카오톡, 문자 등을 고르는 공유 창을 열고, 그 창이 없는 곳(PC, 다른 앱 안의 브라우저)에서는 링크를 복사한다.
+   받는 앱이 이름과 사진을 링크 미리보기로 붙이므로 이름을 글로 또 보내지 않는다. 문의가 아니라서 문의 기록에는 세지 않는다 */
+async function share(l){
+  if(!l.length)return;
+  const title=fullName(l[0])+(l.length>1?` 외 ${l.length-1}개`:''),url=linkOf(l);
+  if(navigator.share&&matchMedia('(pointer:coarse)').matches)try{return await navigator.share({title,url})}catch(e){if(e.name==='AbortError')return} // 손님이 그냥 닫은 것
+  const t=`${title}\n${url}`;
+  if(await copyText(t))say('링크를 복사했어요. 카카오톡이나 문자에 붙여넣어 보내주세요.');else win('paste',[t,false,true]);
 }
 /* 문의 글을 복사한다. 인스타그램 같은 앱 안의 브라우저는 새 복사 기능이 막혀 있을 수 있어 예전 방식을 먼저 쓴다 */
 async function copyText(t){
@@ -296,11 +308,11 @@ async function ask(t,ids){
   if(!CAT?.chat&&ok)return say('문의 글을 복사했어요. 주문하시던 채널로 보내주세요.');
   win('paste',[t,ok]);
 }
-function pasteOpen([t,ok]){
+function pasteOpen([t,ok,shared]){ // shared: 문의가 아니라 공유할 링크
   const touch=matchMedia('(pointer:coarse)').matches;
   $('#paste').innerHTML=`<h2 id="psName">${ok?'문의 글을 복사했어요':'아래 글을 직접 복사해 주세요'}</h2>
   ${ok?'':`<p class="asktx">${esc(t)}</p>`}
-  ${CAT?.chat?`<div class="chatpic" aria-hidden="true"><b>${touch?'붙여넣기':'Ctrl + V'}</b><span>메시지 입력</span></div>
+  ${shared?'<p>글을 길게 눌러 복사한 뒤 카카오톡이나 문자에 붙여넣어 보내주세요.</p>':CAT?.chat?`<div class="chatpic" aria-hidden="true"><b>${touch?'붙여넣기':'Ctrl + V'}</b><span>메시지 입력</span></div>
   <ol class="steps"><li>아래 버튼으로 채팅방을 열어요.</li><li>${touch?'메시지 입력 칸을 <b>길게 눌러요.</b>':'메시지 입력 칸을 눌러요.'}</li><li>${touch?'<b>붙여넣기</b>를 누르고':'<b>Ctrl + V</b>로 붙여넣고'} 보내면 끝이에요.</li></ol>
   <a class="btn" id="chat" href="${esc(CAT.chat)}" target="_blank" rel="noopener">카카오톡 채팅방 열기</a>`:'<p>복사한 글을 주문하시던 채널로 보내주세요.</p>'}
   <button class="btn line" id="psClose">닫기</button>`;
@@ -309,7 +321,7 @@ function pasteOpen([t,ok]){
 /* ---------- 여러 상품 한 번에 문의하기 ----------
    담은 상품은 이 브라우저에만 둔다. 링크 하나(/p/번호,번호)에 모두 담아 보내면, 그 링크에서 담은 상품을 한꺼번에 볼 수 있다. */
 const BAG_MAX=20;
-let BAG=[],SENT=null; // SENT: 문의 글의 링크로 들어와 보는 상품들. 내가 담은 것과 섞지 않는다
+let BAG=[],SENT=null; // SENT: 문의 글이나 공유받은 링크로 들어와 보는 상품들. 내가 담은 것과 섞지 않는다
 try{BAG=JSON.parse(localStorage.getItem('dbl_ask'))||[]}catch(e){}
 if(!Array.isArray(BAG))BAG=[];
 const found=ids=>ids.map(itemOf).filter(Boolean); // 그 사이 공개를 끝낸 상품은 빠진다
@@ -332,17 +344,17 @@ function bagMarks(root=document){ // 담기 버튼과 아래쪽 줄을 지금 �
 }
 function bagDraw(){
   const l=found(SENT||BAG);
-  $('#bag').innerHTML=`<h2 id="bgName">${SENT?'문의한 상품':'문의할 상품'} <span class="num">${l.length}</span>개</h2>
+  $('#bag').innerHTML=`<h2 id="bgName">${SENT?'공유받은 상품':'문의할 상품'} <span class="num">${l.length}</span>개</h2>
   ${l.length?`<ul>${l.map(p=>`<li><button class="bi" data-item="${esc(p.id)}">${cardPic(p.photos[0],p.category)}<span><small>${esc(p.brand)}</small><b>${esc(p.name)}</b></span></button>${SENT?'':`<button class="zb" data-out="${esc(p.id)}" aria-label="${esc(p.name)} 빼기">${ico('M6 6l12 12M18 6L6 18')}</button>`}</li>`).join('')}</ul>`:'<p class="fine">담은 상품이 없어요. 상품을 누르고 들어가서 담아 주세요.</p>'}
   ${SENT&&l.length<SENT.length?`<p class="fine">지금은 볼 수 없는 상품 ${SENT.length-l.length}개는 빠졌어요.</p>`:''}
-  ${!SENT&&l.length?`<button class="btn" id="bagAsk">${l.length>1?`${l.length}개 한 번에 문의하기`:'문의하기'}</button>`:''}
+  ${!SENT&&l.length?`<button class="btn" id="bagAsk">${l.length>1?`${l.length}개 한 번에 문의하기`:'문의하기'}</button><button class="btn line shr" data-share="">${SHARE}<span>담은 상품 공유하기</span></button>`:''}
   <div class="two">${!SENT&&l.length?'<button class="btn line" id="bagClear">모두 빼기</button>':''}<button class="btn line" id="bagClose">${SENT?'닫기':'더 둘러보기'}</button></div>`;
 }
 function bagAsk(){
-  const l=found(BAG),name=p=>[p.brand,p.name].filter(Boolean).join(' '),url=`${CONFIG.SITE}/p/${l.map(p=>encodeURIComponent(p.id)).join(',')}`;
-  ask(l.length>1?`안녕하세요, 상품 ${l.length}개 문의드려요.\n${l.map((p,i)=>`${i+1}. ${name(p)}`).join('\n')}\n${url}`:`안녕하세요, ${name(l[0])} 문의드려요.\n${url}`,l.map(p=>p.id));
+  const l=found(BAG),url=linkOf(l);
+  ask(l.length>1?`안녕하세요, 상품 ${l.length}개 문의드려요.\n${l.map((p,i)=>`${i+1}. ${fullName(p)}`).join('\n')}\n${url}`:`안녕하세요, ${fullName(l[0])} 문의드려요.\n${url}`,l.map(p=>p.id));
 }
-/* 문의 글의 링크로 들어오면(#item/품목 번호, 여러 개면 쉼표로 이어짐) 그 상품 창이나 목록을 연다 */
+/* 문의 글이나 공유받은 링크로 들어오면(#item/품목 번호, 여러 개면 쉼표로 이어짐) 그 상품 창이나 목록을 연다 */
 function openLinked(){
   const m=/^#item\/(.+)$/.exec(location.hash);if(!m||!CAT||CAT.part)return;
   let ids=[];try{ids=[...new Set(decodeURIComponent(m[1]).split(',').filter(Boolean))].slice(0,BAG_MAX)}catch(e){}
@@ -609,6 +621,7 @@ document.addEventListener('click',e=>{
   else if(d.item!=null)win('dlg',d.item);
   else if(d.opt!=null)optGo(d.opt);
   else if(d.like!=null)like(d.like);
+  else if(d.share!=null)share(found(d.share?[d.share]:BAG)); // 빈 값은 담은 상품 모두
   else if(d.add!=null)bagToggle(d.add);
   else if(d.out!=null){bagSet(BAG.filter(x=>x!==d.out));$('#bagAsk,#bagClose')?.focus()}
   else if(b.id==='bagOpen')win('bag',null);
