@@ -200,9 +200,10 @@ async function noticePhoto(inp){
 }
 async function putNotice(f){
   let c;try{c=await shrinkPhoto(f,NOTICE_PHOTO)}catch(e){return{bad:true}}
-  if(PREVIEW)return{path:c.toDataURL('image/jpeg',.86)};
+  const size={w:c.width,h:c.height};
+  if(PREVIEW)return{path:c.toDataURL('image/jpeg',.86),...size};
   const path=`notice/${uid()}.jpg`;
-  try{const{error}=await SB.storage.from('item-photos').upload(path,await photoBlob(c,.86),{contentType:'image/jpeg',cacheControl:'31536000'});return error?{error:error.message}:{path}}
+  try{const{error}=await SB.storage.from('item-photos').upload(path,await photoBlob(c,.86),{contentType:'image/jpeg',cacheControl:'31536000'});return error?{error:error.message}:{path,...size}}
   catch(e){return{error:'인터넷 연결을 확인해 주세요'}}
 }
 function noticeSave(){
