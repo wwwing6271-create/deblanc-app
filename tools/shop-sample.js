@@ -32,6 +32,7 @@ window.SHOP_MOCK=async(fn,a)=>{
   if(fn==='shop_best')return['p4','p1','p5','p2','p0','p7','p6','p3','p11','p14','p17','p22'];
   if(fn==='shop_likes')return{counts:{...likes},mine:[...mine]};
   if(fn==='shop_like'){if(a.p_on!==mine.has(a.p_item)){likes[a.p_item]+=a.p_on?1:-1;mine[a.p_on?'add':'delete'](a.p_item)}return{ok:true,n:likes[a.p_item]}}
+  if(fn==='shop_ask')return{ok:true};
   if(fn==='refresh')return new Promise(r=>setTimeout(r,1500));
   if(miss>=5)return{ok:false,reason:'locked'};
   if(a.p_name.replace(/\s/g,'')==='김하늘'&&a.p_phone==='01000001234')return{ok:true,name:'김하늘',orders,token:'preview'};

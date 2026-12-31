@@ -1,4 +1,4 @@
-/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql, 베스트는 setup/7_베스트_설정.sql, 공지는 setup/8_공지_설정.sql, 빠른 목록은 setup/9_빠른목록_설정.sql, 첫 화면 한 번에 받기는 setup/11_속도_설정.sql */
+/* DEBLANC 고객용 사이트. 서버(Supabase)의 공개 함수와, 본인 주문만 새로 조회하는 서버 기능만 부른다. 정의는 setup/4_고객용사이트_설정.sql, 하트는 setup/5_하트_설정.sql, 배너는 setup/6_배너_설정.sql, 베스트는 setup/7_베스트_설정.sql, 공지는 setup/8_공지_설정.sql, 빠른 목록은 setup/9_빠른목록_설정.sql, 첫 화면 한 번에 받기는 setup/11_속도_설정.sql, 문의 기록은 setup/14_문의기록_설정.sql */
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -44,7 +44,7 @@ function hearts(root=document){ // 화면에 있는 하트 버튼을 지금 숫�
 }
 async function like(id){
   if(LIKING.has(id))return;LIKING.add(id);
-  if(!VISITOR){VISITOR=crypto.randomUUID();try{localStorage.setItem('dbl_visitor',VISITOR)}catch(e){}}
+  visitor();
   const on=!LIKE.mine.has(id),was=LIKE.n[id]||0;
   const set=(o,n)=>{LIKE.mine[o?'add':'delete'](id);LIKE.n[id]=Math.max(0,n);hearts()};
   set(on,was+(on?1:-1)); // 먼저 화면에 보이고, 저장하지 못하면 되돌린다
@@ -285,9 +285,14 @@ async function copyText(t){
   if(!ok)try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
   return ok;
 }
+/* 어떤 상품을 문의했는지 관리 사이트에서 볼 수 있게 남긴다(setup/14_문의기록_설정.sql). 빈 목록은 '목록에 없는 제품' 문의.
+   서버 설정 전이거나 실패해도 문의는 그대로 되고, 손님에게 알리지 않는다 */
+function visitor(){if(!VISITOR){VISITOR=crypto.randomUUID();try{localStorage.setItem('dbl_visitor',VISITOR)}catch(e){}}return VISITOR}
+function asked(ids){try{rpc('shop_ask',{p_items:ids,p_visitor:visitor()}).catch(()=>{})}catch(e){}}
 /* 오픈채팅은 글을 미리 채워서 열 수 없다. 그래서 채팅방을 열기 전에 붙여넣는 방법을 크게 보여준다 */
-async function ask(t){
-  const ok=await copyText(t);
+async function ask(t,ids){
+  const copied=copyText(t);asked(ids); // 복사는 누른 바로 그때 해야 한다
+  const ok=await copied;
   if(!CAT?.chat&&ok)return say('문의 글을 복사했어요. 주문하시던 채널로 보내주세요.');
   win('paste',[t,ok]);
 }
@@ -335,7 +340,7 @@ function bagDraw(){
 }
 function bagAsk(){
   const l=found(BAG),name=p=>[p.brand,p.name].filter(Boolean).join(' '),url=`${CONFIG.SITE}/p/${l.map(p=>encodeURIComponent(p.id)).join(',')}`;
-  ask(l.length>1?`안녕하세요, 상품 ${l.length}개 문의드려요.\n${l.map((p,i)=>`${i+1}. ${name(p)}`).join('\n')}\n${url}`:`안녕하세요, ${name(l[0])} 문의드려요.\n${url}`);
+  ask(l.length>1?`안녕하세요, 상품 ${l.length}개 문의드려요.\n${l.map((p,i)=>`${i+1}. ${name(p)}`).join('\n')}\n${url}`:`안녕하세요, ${name(l[0])} 문의드려요.\n${url}`,l.map(p=>p.id));
 }
 /* 문의 글의 링크로 들어오면(#item/품목 번호, 여러 개면 쉼표로 이어짐) 그 상품 창이나 목록을 연다 */
 function openLinked(){
@@ -613,14 +618,14 @@ document.addEventListener('click',e=>{
   else if(b.id==='zk')zoomToggle();
   else if(b.id==='zx')$('#zoom').close();
   else if(d.o!=null){SEL=+d.o;order();document.querySelector(`[data-o="${SEL}"]`).focus({preventScroll:true})}
-  else if(b.id==='askNew')ask('안녕하세요, 찾는 제품이 있어 문의드려요.\n브랜드: \n제품 이름: ');
+  else if(b.id==='askNew')ask('안녕하세요, 찾는 제품이 있어 문의드려요.\n브랜드: \n제품 이름: ',[]);
   else if(b.id==='reset'){save();Object.assign(F,{q:'',cat:'전체',sub:'',brand:''});F.all=true;find();push('#find')}
   else if(b.id==='reload')loadCatalog().then(()=>{openLinked();loadLikes()});
   else if(b.id==='again'){if(cur.r===2)history.back();else{put({...cur,r:0});askAgain()}}
   else if(b.id==='pvOpen')win('privacy',null);
   else if(b.id==='pvClose')$('#privacy').close();
   else if(b.id==='close')$('#dlg').close();
-  else if(b.id==='copy')ask($('#askTx').textContent);
+  else if(b.id==='copy')ask($('#askTx').textContent,[$('#dlg')._p.id]);
   else if(b.id==='psClose')$('#paste').close();
 });
 const drawNotice=notices({el:$('#vNotice'),strip:$('#strip'),load:()=>HOME.then(h=>h?.notices||rpc('shop_notices')),photo,esc,ico});

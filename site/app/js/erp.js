@@ -103,7 +103,7 @@ function gridCSV(id){
   const cols=g.cols.filter(c=>c.csv!==false);
   const cell=(c,r)=>{const v=c.csvVal?c.csvVal(r):c.val?c.val(r):r[c.k];return'"'+String(v??'').replace(/"/g,'""')+'"'};
   const text='\ufeff'+[cols.map(c=>'"'+c.label+'"').join(','),...g.rows.map(r=>cols.map(c=>cell(c,r)).join(','))].join('\r\n');
-  download(`deblanc_${({orders:'수주',customers:'고객',items:'품목',drill:'대시보드_상세',dashItems:'품목별_집계',costs:'고정비',pnlCosts:'고정비_상세'})[id]||id}_${todayStr()}.csv`,text,'text/csv');
+  download(`deblanc_${({orders:'수주',customers:'고객',items:'품목',drill:'대시보드_상세',dashItems:'품목별_집계',costs:'고정비',pnlCosts:'고정비_상세',askItems:'문의_제품별',askDays:'문의_일별',askRows:'문의_목록'})[id]||id}_${todayStr()}.csv`,text,'text/csv');
 }
 function screen(title,sub,panel,body){
   $('#main').innerHTML=`<div class="toolbar"><h2>${title}</h2><span class="muted small">${sub||''}</span></div>${panel}<div class="card grid-card">${body}</div>`;
