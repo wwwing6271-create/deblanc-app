@@ -206,3 +206,14 @@ header .wrap{grid-template-columns:minmax(0,1fr);gap:0;padding-block:10px 12px}h
 .opt button{padding:0;border:1px solid var(--line);background:#efe9df;aspect-ratio:1;overflow:hidden}.opt button :is(img,svg){display:block;width:100%;height:100%;object-fit:cover}
 .opt [aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 @media(max-width:640px){.item .pic .ops{left:6px;bottom:6px}.item .pic .ops img{width:28px;height:28px}.ops i{line-height:28px;padding:0 7px;font-size:12px}.ops img:nth-of-type(3){display:none}}
+/* 이벤트 팝업 */
+#pop{width:max-content;max-width:none;max-height:none;overflow:visible;background:none;outline:0}#pop.row[open]{display:flex;align-items:center;gap:20px}
+#pop.corner{position:fixed;z-index:7;inset:auto auto 24px 24px;margin:0;box-shadow:0 8px 36px rgba(31,29,26,.28)}
+.pp,.ps{background:var(--surface)}.pi{display:block;width:100%;padding:0;border:0;background:none;color:inherit;text-decoration:none}.pi img{display:block;width:100%;object-fit:contain}
+.pp .btn{display:flex;align-items:center;justify-content:center;width:calc(100% - 24px);margin:12px 12px 0;text-decoration:none}
+.pf{display:flex;justify-content:space-between}.pf button{min-height:48px;padding:0 16px;border:0;background:none;font-size:15px;color:var(--ink2);white-space:nowrap}.pf button+button{color:var(--ink);font-weight:600}.pf button:hover{color:var(--gold-ink)}
+.pt{display:grid;place-items:center;aspect-ratio:4/5;container-type:inline-size;background:#f4efe6;color:var(--ink);text-align:center}.pt.dark{background:var(--ink);color:#f7f3ec}.pt.gold{background:#d9c6a3}
+.pt>span{padding:0 9cqw}.pt b{display:block;font:500 9cqw/1.4 var(--serif);letter-spacing:-.02em}.pt i{display:block;margin-top:6cqw;font-style:normal;font-size:max(4.4cqw,14px);line-height:1.7;white-space:pre-line}
+.pv2{position:relative;display:grid;align-items:center}.pv2>div{grid-area:1/1;opacity:0;visibility:hidden;transition:opacity .3s}.pv2>.on{opacity:1;visibility:visible}
+.pv2 .zb{position:absolute;top:50%;margin-top:-22px;box-shadow:0 1px 6px rgba(31,29,26,.18)}.pv2 .prev{left:10px}.pv2 .next{right:10px}.pn{position:absolute;right:10px;top:10px;padding:2px 12px;border-radius:99px;background:rgba(31,29,26,.72);color:#fff;font-size:13px}
+@media(max-width:640px){#pop.corner{inset:auto 0 12px;margin:auto}}

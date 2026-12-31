@@ -8,13 +8,15 @@ const noticeList=()=>DB.settings.shop.notices.map((n,i)=>[n,i]).sort((a,b)=>b[0]
 const noticeState=n=>n.on!=='Y'?'off':n.from>todayStr()?'wait':n.to&&n.to<todayStr()?'end':'on';
 const NOTICE_BADGE={on:['b-good','보이는 중'],wait:['b-warn','시작 전'],end:['b-gray','기간 끝남'],off:['b-gray','숨김']};
 function renderNotice(){
-  const l=noticeList(),strip=l.find(n=>n.top==='Y'&&noticeState(n)==='on');
-  $('#main').innerHTML=`<h2>고객 사이트 공지</h2>
-  <div class="card"><div class="row"><p class="small muted" style="margin:0;flex:1 1 320px">휴무나 주문 마감 같은 소식을 고객용 사이트의 공지사항에 올려요. 중요한 공지는 사이트 맨 위 한 줄에도 보이게 할 수 있어요. 바꾸면 고객이 사이트를 새로 열 때부터 보여요.</p>
-   <button class="primary" onclick="noticeModal()">+ 공지 추가</button></div></div>
+  const l=noticeList(),strip=l.find(n=>n.top==='Y'&&noticeState(n)==='on'),pops=popList();
+  $('#main').innerHTML=`<h2>고객 사이트 공지·팝업</h2>
+  <div class="card"><div class="row"><p class="small muted" style="margin:0;flex:1 1 320px">휴무 안내나 이벤트를 고객용 사이트에 올려요. 공지사항, 사이트 맨 위 한 줄, 처음 들어올 때 뜨는 팝업 중에서 보일 곳을 골라요. 바꾸면 고객이 사이트를 새로 열 때부터 보여요.</p>
+   <button class="primary" onclick="noticeModal()">+ 공지·팝업 추가</button></div></div>
+  ${popupCard()}
   ${l.length?'':'<div class="card"><p style="margin:0">아직 올린 공지가 없어요. 고객용 사이트의 공지사항 메뉴에는 "지금은 올라온 공지가 없어요"라고 보여요.</p></div>'}
-  ${l.map(n=>{const s=noticeState(n),[c,t]=NOTICE_BADGE[s];return`<div class="card ntr ${s==='on'?'':'off'}"><div class="ntp">${n.photo||richFirst(n.body)?`<img src="${esc(photoUrl(n.photo||richFirst(n.body)))}" alt="">`:'<span class="small muted">이미지 없음</span>'}</div><div>
-    <div class="row"><b class="ntt">${esc(n.title)}</b><span class="badge ${c}">${t}</span>${n.top==='Y'&&s!=='end'&&s!=='off'?`<span class="small muted">${n===strip?'지금 맨 위 한 줄에 보여요':s==='wait'?'시작하면 맨 위 한 줄에 보여요':'더 최근 공지가 맨 위 한 줄에 있어요'}</span>`:''}</div>
+  ${l.map(n=>{const s=noticeState(n),[c,t]=NOTICE_BADGE[s],p=n.photo||richFirst(n.body)||n.popup?.photo,at=pops.find(x=>x.id===n.id);return`<div class="card ntr ${s==='on'?'':'off'}"><div class="ntp">${p?`<img src="${esc(photoUrl(p))}" alt="">`:'<span class="small muted">이미지 없음</span>'}</div><div>
+    <div class="row"><b class="ntt">${esc(n.title)}</b><span class="badge ${c}">${t}</span>${n.top==='Y'&&s!=='end'&&s!=='off'?`<span class="small muted">${n===strip?'지금 맨 위 한 줄에 보여요':s==='wait'?'시작하면 맨 위 한 줄에 보여요':'더 최근 공지가 맨 위 한 줄에 있어요'}</span>`:''}${at&&popState(at,pops)==='over'?`<span class="small muted">앞의 팝업 ${POP_SHOW}개가 끝나면 팝업이 떠요</span>`:''}</div>
+    <p class="ntw2">${[n.list!=='N'&&'공지사항',n.top==='Y'&&'맨 위 한 줄',at&&'팝업'].filter(Boolean).map(x=>`<span>${x}</span>`).join('')}</p>
     <p class="small muted">${fmtDate(n.from)}부터 ${n.to?fmtDate(n.to)+'까지':'계속'}</p>${n.body?`<p class="ntb">${esc(richText(n.body))}</p>`:''}
     <div class="row"><button class="sm" onclick="noticeModal('${n.id}')">수정</button><button class="sm" onclick="noticeToggle('${n.id}')">${n.on==='Y'?'숨기기':'보이기'}</button><button class="sm danger" onclick="noticeDel('${n.id}')">삭제</button></div></div></div>`}).join('')}`;
 }
@@ -39,26 +41,33 @@ const NT_TOOLS=[
 const plainToRich=t=>String(t||'').split(/\r?\n/).map(l=>`<p>${l?esc(l):'<br>'}</p>`).join('');
 function noticeModal(id){
   const n=DB.settings.shop.notices.find(x=>x.id===id);NT_BUSY=false;NT_UP={};NT_WAIT=0;NT_IMG=NT_RANGE=null;
-  NT=n?{...n}:{id:'',title:'',body:'',photo:'',from:todayStr(),to:'',top:'N',on:'Y'};
+  NT=n?{...n,list:n.list||'Y',pop:n.pop||'N',popup:{...popBlank(),...n.popup}}:{id:'',title:'',body:'',photo:'',from:todayStr(),to:'',list:'Y',top:'N',pop:'N',popup:popBlank(),on:'Y'};
+  PU_BUSY=PU_MO=false;PU_ALL=true;PU_FIND='';PU_TAB='write';
   const body=isRich(NT.body)?cleanRich(NT.body,photoUrl):plainToRich(NT.body);
-  openModal(`<h2>${n?'공지 수정':'공지 추가'} <button onclick="closeModal()">닫기</button></h2>
+  openModal(`<h2>${n?'공지·팝업 수정':'공지·팝업 추가'} <button onclick="closeModal()">닫기</button></h2>
   <div class="nte"><div class="ntw">
-    <input id="ntTitle" class="ntti" maxlength="60" value="${esc(NT.title)}" oninput="NT.title=this.value" placeholder="제목" aria-label="제목">
-    <div class="ntb2"><div class="ntt2" role="toolbar" aria-label="글 꾸미기"><span><span class="ntz"><button type="button" data-z="-1" aria-label="글자 작게" title="글자 작게">−</button><input id="ntSize" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="글자 크기" title="글자 크기: 숫자를 고르거나 직접 써넣고 Enter"><button type="button" data-z="1" aria-label="글자 크게" title="글자 크게">+</button>
+    <input id="ntTitle" class="ntti" maxlength="60" value="${esc(NT.title)}" oninput="NT.title=this.value;popupDraw()" placeholder="제목" aria-label="제목">
+    <div class="seg nttabs" id="ntTabs" role="group" aria-label="꾸밀 것"><button type="button" data-tab="write" onclick="popupPanes('write')">공지 글</button><button type="button" data-tab="pop" onclick="popupPanes('pop')">팝업</button></div>
+    <div id="ntWrite"><div class="ntb2"><div class="ntt2" role="toolbar" aria-label="글 꾸미기"><span><span class="ntz"><button type="button" data-z="-1" aria-label="글자 작게" title="글자 작게">−</button><input id="ntSize" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="글자 크기" title="글자 크기: 숫자를 고르거나 직접 써넣고 Enter"><button type="button" data-z="1" aria-label="글자 크게" title="글자 크게">+</button>
       <span id="ntSizes" role="group" aria-label="글자 크기 고르기" hidden>${[12,14,15,16,17,18,20,22,24,28,32,36,40,48,60].map(n=>`<button type="button" data-px="${n}">${n}</button>`).join('')}</span></span>
       <button type="button" id="ntCol" aria-expanded="false" aria-controls="ntPal">글자색<i></i></button><div id="ntPal" role="group" aria-label="글자색" hidden>${Object.entries(RICH_COLORS).map(([c,n])=>`<button type="button" data-c="c:${c}" title="${n}" aria-label="글자색 ${n}"><span class="dot" style="background:${c}"></span></button>`).join('')}<label>다른 색 직접 고르기<input type="color" id="ntAny" value="#7d6238"></label></div></span>${NT_TOOLS.map(g=>`<span>${g.map(([c,t,l])=>`<button type="button" data-c="${c}" title="${l}" aria-label="${l}">${t}</button>`).join('')}</span>`).join('')}<span><label class="btn">이미지<input type="file" id="ntPics" accept="image/*" multiple style="display:none"></label></span></div>
      <div class="ntt2 im" id="ntIm" role="toolbar" aria-label="고른 이미지" hidden><b>고른 이미지</b><span><button type="button" data-w="40">작게</button><button type="button" data-w="70">중간</button><button type="button" data-w="">크게</button></span><button type="button" data-w="x" class="danger">빼기</button></div></div>
     <div id="ntEd" class="rt" contenteditable="true" role="textbox" aria-multiline="true" aria-label="내용" data-ph="내용을 쓰세요. 이미지는 복사해서 Ctrl+V로 붙여넣거나 끌어다 놓으면 돼요.">${body||'<p><br></p>'}</div>
     <div class="hint" id="ntMsg" role="status"></div></div>
-   <div class="nts2"><div><b class="small">대표 이미지 (선택)</b><div class="ntp" id="ntView"></div>
+    <div id="ntPop">${popupForm()}</div></div>
+   <div class="nts2"><fieldset class="ntat"><legend>보일 곳</legend>
+     <label class="ntc"><input type="checkbox" ${NT.list!=='N'?'checked':''} onchange="popupPlace('list',this.checked)"><span>공지사항<small class="muted">공지사항 메뉴의 목록에 올라가요.</small></span></label>
+     <label class="ntc" id="ntTopBox"><input type="checkbox" ${NT.top==='Y'?'checked':''} onchange="NT.top=this.checked?'Y':'N'"><span>맨 위 한 줄<small class="muted">모든 화면 맨 위에 제목이 보여요.</small></span></label>
+     <label class="ntc"><input type="checkbox" ${NT.pop==='Y'?'checked':''} onchange="popupPlace('pop',this.checked)"><span>팝업<small class="muted">사이트에 처음 들어올 때 창으로 떠요.</small></span></label></fieldset>
+    <div id="ntCover"><b class="small">대표 이미지 (선택)</b><div class="ntp" id="ntView"></div>
      <div class="row" style="margin-top:10px"><label class="btn sm">고르기<input type="file" id="ntFile" accept="image/*" style="display:none" onchange="noticePhoto(this)"></label><button class="sm" id="ntX" onclick="NT.photo='';noticeDraw('')">빼기</button></div>
      <div class="hint" id="ntNote" role="status"></div><div class="hint">목록과 공지 맨 위에 보여요. 비워 두면 목록에는 본문의 첫 이미지가 보여요.</div></div>
-    <label class="f">보이기 시작하는 날<input type="date" value="${esc(NT.from)}" onchange="NT.from=this.value"></label>
-    <label class="f">마지막 날 (비우면 계속 보여요)<input type="date" value="${esc(NT.to)}" onchange="NT.to=this.value"></label>
-    <label class="ntc"><input type="checkbox" ${NT.top==='Y'?'checked':''} onchange="NT.top=this.checked?'Y':'N'"><span>사이트 맨 위 한 줄에도 보이기<small class="muted">제목이 한 줄로 보이고, 누르면 공지가 열려요. 고객이 닫으면 그 고객에게는 다시 안 보여요.</small></span></label>
+    <label class="f">보이기 시작하는 날<input type="date" value="${esc(NT.from)}" onchange="NT.from=this.value;popupDraw()"></label>
+    <div><label class="f">마지막 날 (비우면 계속 보여요)<input type="date" id="ntTo" value="${esc(NT.to)}" onchange="NT.to=this.value;popupDraw()"></label>
+     <div class="row" style="margin-top:8px;gap:4px">${[[3,'3일'],[7,'일주일'],['m','그달 말'],['','계속']].map(([v,t])=>`<button type="button" class="sm" onclick="noticeTerm('${v}')">${t}</button>`).join('')}</div></div>
    </div></div>
   <div class="foot"><button onclick="closeModal()">취소</button><button class="primary" onclick="noticeSave()">저장</button></div>`);
-  $('#modal').classList.add('full');noticeDraw();noticeEditor();NT_WAS=noticeSnap();
+  $('#modal').classList.add('full');popupVal();popupPanes(NT.pop==='Y'&&NT.list==='N'?'pop':'write');popupDraw('');noticeDraw();noticeEditor();NT_WAS=noticeSnap();
   if(!n)$('#ntTitle').focus();
 }
 const noticeSnap=()=>JSON.stringify([NT,ntEd()?cleanRich(ntEd().innerHTML):'',ntEd()?.querySelectorAll('[data-u]').length]);
@@ -178,7 +187,7 @@ async function noticePics(files){
 }
 function noticeDraw(note){
   $('#ntView').innerHTML=NT.photo?`<img src="${esc(photoUrl(NT.photo))}" alt="대표 이미지">`:'<span class="small muted">이미지 없음</span>';
-  $('#ntX').hidden=!NT.photo;if(note!=null)$('#ntNote').textContent=note;
+  $('#ntX').hidden=!NT.photo;popupDraw();if(note!=null)$('#ntNote').textContent=note;
 }
 async function noticePhoto(inp){
   const f=inp.files[0],me=NT;inp.value='';if(!f||NT_BUSY)return;
@@ -197,11 +206,13 @@ async function putNotice(f){
   catch(e){return{error:'인터넷 연결을 확인해 주세요'}}
 }
 function noticeSave(){
-  if(NT_BUSY||NT_WAIT){alert('이미지를 올리는 중이에요. 잠시 후 저장해 주세요.');return}
+  if(NT_BUSY||NT_WAIT||PU_BUSY){alert('이미지를 올리는 중이에요. 잠시 후 저장해 주세요.');return}
   const ed=ntEd();ed.querySelectorAll('img[data-u]').forEach(i=>{const p=NT_UP[i.dataset.u];if(p){i.dataset.p=p;i.removeAttribute('data-u')}}); // 되돌리기로 다시 나타난 이미지
   const html=cleanRich(ed.innerHTML),v={...NT,title:NT.title.trim(),body:html?RICH_MARK+html:''};
   if(!v.title){alert('제목을 입력해주세요');$('#ntTitle').focus();return}
-  if(!v.body&&!v.photo){alert('내용을 쓰거나 대표 이미지를 넣어주세요');return}
+  if(v.list==='N'){v.top='N';if(v.pop!=='Y'){alert('보일 곳을 하나 이상 골라주세요');return}}
+  else if(!v.body&&!v.photo){popupPanes('write');alert('내용을 쓰거나 대표 이미지를 넣어주세요');return}
+  if(v.pop==='Y'){v.popup={...v.popup};const bad=popupCheck(v.popup);if(bad){popupPanes('pop');alert(bad);return}}
   if(!PREVIEW&&v.body.length>NOTICE_MAX){alert('내용이 너무 길어요. 두 개로 나눠서 올려주세요');return}
   if(!v.from){alert('보이기 시작하는 날을 골라주세요');return}
   if(v.to&&v.to<v.from){alert('마지막 날이 시작하는 날보다 빨라요');return}

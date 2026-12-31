@@ -29,6 +29,12 @@ window.SHOP_MOCK=async(fn,a)=>{
     {id:'n1',title:'연말연시 휴무 안내',top:true,date:day(0),photo:'sample/p1.jpg',body:'12월 31일부터 1월 3일까지 쉬어요.\n\n쉬는 동안 남겨주신 문의는 1월 4일부터 차례로 답해 드려요.\n주문하신 물건의 배송과 통관 상태는 쉬는 동안에도 내 주문 조회에서 확인하실 수 있어요.\n\n새해 복 많이 받으세요.'},
     {id:'n2',title:'12월 주문 마감일 안내',top:true,date:day(-4),photo:'',body:'올해 주문은 12월 28일 오후 6시까지 받아요.\n그 뒤에 주시는 주문은 1월 4일부터 진행해요.'},
     {id:'n3',title:'겨울 가방 새로 들어왔어요',top:false,date:day(-15),photo:'',body:'<!--rich-->'+`<p>이번 겨울에 어울리는 가방을 목록에 올렸어요.</p><h3>올리브 토트백</h3><p>넉넉한 크기라 <b>매일 들기 좋아요</b>. <span style="color:#7d6238">가격은 문의해 주세요.</span></p><p style="text-align:center"><img data-p="${SMALL}" data-w="70"></p><h4>이런 분께 권해요</h4><ul><li>짐이 많은 분</li><li>차분한 색을 찾는 분</li></ul>`}];
+  if(fn==='shop_popups'){
+    let st='row';try{st=sessionStorage.getItem('pv_style')||st}catch(e){}
+    const P=(id,name,photo,link,x)=>({id,name,kind:'img',photo,photoM:'',r:.8,rM:.8,text:'',tone:'ivory',link,btn:'',size:'m',dev:'all',...x});
+    return st==='text'?{style:'row',hide:'day',list:[P('t1','연말연시 휴무 안내','','notice:n1',{kind:'text',text:'12월 31일부터 1월 3일까지 쉬어요.\n문의는 1월 4일부터 답해 드려요.',tone:'dark',btn:'자세히 보기'})]}
+      :{style:st,hide:'day',list:[P('e1','새해 첫 주문 이벤트','sample/e1.jpg','ask'),P('e2','겨울 가방 새로 들어왔어요','sample/e2.jpg','cat:가방'),P('e3','친구 소개 이벤트','sample/e3.jpg','notice')]};
+  }
   if(fn==='shop_best')return['p4','p1','p5','p2','p0','p7','p6','p3','p11','p14','p17','p22'];
   if(fn==='shop_likes')return{counts:{...likes},mine:[...mine]};
   if(fn==='shop_like'){if(a.p_on!==mine.has(a.p_item)){likes[a.p_item]+=a.p_on?1:-1;mine[a.p_on?'add':'delete'](a.p_item)}return{ok:true,n:likes[a.p_item]}}
@@ -39,4 +45,6 @@ window.SHOP_MOCK=async(fn,a)=>{
   miss++;return{ok:false,reason:'nomatch'};
 };
 document.querySelector('#nm').value='김하늘';document.querySelector('#ph').value='010-0000-1234';
+/* 미리보기 위쪽 단추: 고른 방식으로 팝업을 처음부터 다시 띄운다 */
+document.addEventListener('click',e=>{const k=e.target.dataset?.ps;if(!k)return;try{sessionStorage.removeItem('dbl_pop');localStorage.removeItem('dbl_pop');sessionStorage.setItem('pv_style',k)}catch(x){}history.replaceState(null,'','#find');location.reload()});
 }

@@ -246,7 +246,7 @@ function bannerGo(link){
   save();F.all=true;
   const[k,v]=[link.split(':')[0],link.slice(link.indexOf(':')+1)];
   F.sub='';if(k==='cat')Object.assign(F,{q:'',cat:v,brand:''});else if(k==='brand')Object.assign(F,{q:'',cat:'전체',brand:v});
-  if(CAT){ // 그 사이 없어진 분류나 브랜드면 전체를 보인다
+  if(CAT&&!CAT.part){ // 그 사이 없어진 분류나 브랜드면 전체를 보인다
     if(!CAT.items.some(p=>p.category===F.cat))F.cat='전체';
     if(!CAT.items.some(p=>p.brand===F.brand))F.brand='';
   }
@@ -291,7 +291,7 @@ function visitor(){if(!VISITOR){VISITOR=crypto.randomUUID();try{localStorage.set
 function asked(ids){try{rpc('shop_ask',{p_items:ids,p_visitor:visitor()}).catch(()=>{})}catch(e){}}
 /* 오픈채팅은 글을 미리 채워서 열 수 없다. 그래서 채팅방을 열기 전에 붙여넣는 방법을 크게 보여준다 */
 async function ask(t,ids){
-  const copied=copyText(t);asked(ids); // 복사는 누른 바로 그때 해야 한다
+  const copied=copyText(t);if(ids)asked(ids); // 복사는 누른 바로 그때 해야 한다
   const ok=await copied;
   if(!CAT?.chat&&ok)return say('문의 글을 복사했어요. 주문하시던 채널로 보내주세요.');
   win('paste',[t,ok]);
@@ -347,7 +347,7 @@ function openLinked(){
   const m=/^#item\/(.+)$/.exec(location.hash);if(!m||!CAT||CAT.part)return;
   let ids=[];try{ids=[...new Set(decodeURIComponent(m[1]).split(',').filter(Boolean))].slice(0,BAG_MAX)}catch(e){}
   put(cur,'#find'); // 창을 닫고 새로고침했을 때 다시 열리지 않게
-  if(document.querySelector('dialog[open]'))return;
+  if(document.querySelector('dialog[open]:not(.corner)'))return;
   if(!found(ids).length)return say('지금은 볼 수 없는 제품이에요. 다른 제품을 둘러봐 주세요.');
   if(ids.length<2)return win('dlg',ids[0]);
   win('bag',ids);
@@ -500,13 +500,15 @@ $('#ph').addEventListener('input',e=>{const n=e.target.value.replace(/\D/g,'').s
    화면을 옮기거나 창을 열 때마다 브라우저 방문 기록을 한 칸씩 쌓아, 휴대폰의 뒤로 가기가 바로 전 화면으로 돌아가게 한다.
    한 칸(cur)에 담는 것: f 검색 조건과 쪽, y 스크롤 위치, w 열린 창들([이름, 값]을 연 순서로), r 주문 조회 결과(0 입력 화면, 1 결과, 2 입력 화면에서 바로 넘어온 결과)
    쓰는 순서: 바꾸기 전에 save(), 바꾼 뒤에 push(). 창은 win()으로 연다. 창을 닫으면 쌓은 칸도 저절로 걷는다. */
+let AFTER=null; // 창을 닫느라 한 칸 돌아온 다음에 할 일
 const viewOf=(h=location.hash)=>h==='#order'?'order':/^#notice(\/|$)/.test(h)?'notice':'find';
 const cond=()=>({q:F.q,cat:F.cat,sub:F.sub,brand:F.brand,sort:F.sort,page:F.page,all:F.all}),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const WIN={
   dlg:detail,
   bag:ids=>{SENT=ids;bagDraw();$('#bag').showModal()},
   paste:pasteOpen,zoom:zoomOpen,
-  privacy:()=>$('#privacy').showModal()
+  privacy:()=>$('#privacy').showModal(),
+  pop:()=>POP.show()
 };
 let cur={f:cond(),y:0,w:[],r:0},LEAVING=false,WANT=0; // WANT: 새로고침한 뒤 돌아갈 스크롤 위치
 let SEEN=location.hash; // cur의 주소
@@ -553,6 +555,7 @@ addEventListener('popstate',e=>{
   }
   if(moved||list||was.r!==s.r)scrollTo(0,s.y);
   openLinked();
+  const f=AFTER;AFTER=null;f?.();
 });
 let SAVE_T=0;
 addEventListener('scroll',()=>{clearTimeout(SAVE_T);SAVE_T=setTimeout(()=>{if(!WANT&&!LEAVING)save()},300)},{passive:true});
@@ -629,7 +632,32 @@ document.addEventListener('click',e=>{
   else if(b.id==='psClose')$('#paste').close();
 });
 const drawNotice=notices({el:$('#vNotice'),strip:$('#strip'),load:()=>HOME.then(h=>h?.notices||rpc('shop_notices')),photo,esc,ico});
+/* ---------- 이벤트 팝업 ----------
+   첫 화면에 들어왔을 때 한 번. 상품 링크로 들어왔거나 손님이 벌써 다른 창을 열었으면 그 일을 막지 않게 띄우지 않는다.
+   화면을 덮는 팝업은 다른 창처럼 win()으로 열어 뒤로 가기로 닫히고, 아래쪽 작은 창은 방문 기록에 넣지 않는다 */
+const LINKED=/^#item\//.test(location.hash);let POPPED=false;
+const POP=popups({el:$('#pop'),load:()=>HOME.then(h=>h?.popups||window.SHOP_MOCK?.('shop_popups')),photo,esc,ico,go:popGo});
+function popTry(){POP.ready.then(()=>setTimeout(()=>{
+  if(POPPED||LINKED||!POP.has()||LEAVING||viewOf()!=='find'||document.querySelector('dialog[open]'))return;
+  POPPED=true;
+  if(POP.corner()||cur.w.some(x=>x[0]==='pop'))POP.show();else win('pop',null); // 팝업을 띄운 채 새로고침했으면 이미 쌓인 칸을 그대로 쓴다
+}))}
+/* 팝업을 눌렀을 때. 카카오톡 문의는 팝업 위에 안내 창을 열고, 나머지는 팝업을 닫고 옮겨 간다 */
+function popGo(p){
+  const i=p.link.indexOf(':'),k=i<0?p.link:p.link.slice(0,i),v=i<0?'':p.link.slice(i+1);
+  if(k==='ask')return ask(`안녕하세요, 사이트에서 본 "${p.name}" 문의드려요.\n`,null);
+  const nav=h=>{save();push(h,h==='#order'&&RES?1:0);route()};
+  const f=()=>{
+    if(k==='order')nav('#order');
+    else if(k==='notice')nav(v?'#notice/'+encodeURIComponent(v):'#notice');
+    else if(k==='item'){put(cur,'#item/'+encodeURIComponent(v));NEED();openLinked()} // 목록을 아직 다 못 받았으면 받은 뒤에 열린다
+    else bannerGo(p.link);
+  };
+  const stacked=cur.w.some(x=>x[0]==='pop');if(stacked)AFTER=f;
+  $('#pop').close();if(!stacked)f();
+}
 function route(){const v=viewOf();$('#vFind').hidden=v!=='find';$('#vOrder').hidden=v!=='order';$('#vNotice').hidden=v!=='notice';if(v==='notice')drawNotice();
+  if(v==='find')popTry();else if($('#pop').open&&POP.corner())$('#pop').close();
   document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));bagMarks();scrollTo(0,0)}
 start();order();route();loadCatalog().then(()=>{wins(cur.w);openLinked();loadLikes()});
 banner({el:$('#bn'),load:()=>HOME.then(h=>h?.banners||rpc('shop_banners')),photo,esc,ico,go:bannerGo});
