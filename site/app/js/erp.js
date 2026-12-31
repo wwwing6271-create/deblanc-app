@@ -103,7 +103,7 @@ function gridCSV(id){
   const cols=g.cols.filter(c=>c.csv!==false);
   const cell=(c,r)=>{const v=c.csvVal?c.csvVal(r):c.val?c.val(r):r[c.k];return'"'+String(v??'').replace(/"/g,'""')+'"'};
   const text='\ufeff'+[cols.map(c=>'"'+c.label+'"').join(','),...g.rows.map(r=>cols.map(c=>cell(c,r)).join(','))].join('\r\n');
-  download(`deblanc_${({orders:'수주',customers:'고객',items:'품목',drill:'대시보드_상세',dashItems:'품목별_집계',costs:'고정비',pnlCosts:'고정비_상세',askItems:'문의_제품별',askDays:'문의_일별',askRows:'문의_목록'})[id]||id}_${todayStr()}.csv`,text,'text/csv');
+  download(`deblanc_${({orders:'수주',customers:'고객',items:'품목',drill:'대시보드_상세',dashItems:'품목별_집계',costs:'고정비',pnlCosts:'고정비_상세',askItems:'문의_제품별',askDays:'문의_일별',askRows:'문의_목록',askPop:'문의_하루'})[id]||id}_${todayStr()}.csv`,text,'text/csv');
 }
 function screen(title,sub,panel,body){
   $('#main').innerHTML=`<div class="toolbar"><h2>${title}</h2><span class="muted small">${sub||''}</span></div>${panel}<div class="card grid-card">${body}</div>`;
@@ -229,7 +229,7 @@ const SI_DEFAULT=()=>({brand:'',name:'',category:'',sub:'',supplier:'',auto:'',s
 let SI=SI_DEFAULT();
 /* 상세분류 조건: 분류를 골랐으면 그 분류의 것만, 아니면 모두 */
 const siSubs=cat=>[['','전체'],...new Set(cat?subNames(cat):codeList('category').flatMap(c=>c.subs||[])),['-','정하지 않은 것만']];
-function siSubSync(cat){const el=$('#sp_items [name=sub]'),was=el.value;el.innerHTML='';siSubs(cat).forEach(o=>el.add(Array.isArray(o)?new Option(o[1],o[0]):new Option(o,o)));el.value=was;if(el.selectedIndex<0)el.value=''}
+function siSubSync(cat,id='items'){const el=$(`#sp_${id} [name=sub]`),was=el.value;el.innerHTML='';siSubs(cat).forEach(o=>el.add(Array.isArray(o)?new Option(o[1],o[0]):new Option(o,o)));el.value=was;if(el.selectedIndex<0)el.value=''}
 const SI_FIELDS=()=>[
   {k:'brand',label:'브랜드',list:'dlItemBrands',ph:'등록된 브랜드'},
   {k:'name',label:'품목명'},
