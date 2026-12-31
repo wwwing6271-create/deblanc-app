@@ -8,9 +8,9 @@
 */
 let BULK=null,BULK_BUSY=false;
 const BULK_IMG=/\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i;
-const BULK_KEYS=['brand','category','supplier','lead','pub','best']; // 위쪽 칸에서 한꺼번에 넣는 값
+const BULK_KEYS=['brand','category','sub','supplier','lead','pub','best']; // 위쪽 칸에서 한꺼번에 넣는 값
 const nfc=s=>String(s??'').normalize('NFC').trim(); // 맥에서 만든 폴더 이름은 한글 자모가 풀려 있다
-const blankBulk=()=>({rows:[],loose:0,common:{brand:'',category:'',supplier:'',lead:'',pub:false,best:false},msg:''});
+const blankBulk=()=>({rows:[],loose:0,common:{brand:'',category:'',sub:'',supplier:'',lead:'',pub:false,best:false},msg:''});
 
 /* 고른 폴더의 파일 목록 → 상품별 묶음. 사진이 바로 들어 있는 가장 바깥 폴더가 상품 하나이고, 그 안쪽 폴더의 사진도 같은 상품으로 본다. */
 function bulkGroups(files){
@@ -56,7 +56,7 @@ function bulkTail(){
 function bulkPick(files){
   const{list,loose}=bulkGroups(files),b=BULK;
   b.loose=loose;b.msg=list.length?'':'이 폴더에서 상품 사진을 찾지 못했어요. 상품마다 폴더를 만들어 사진을 넣었는지 확인해 주세요.';
-  b.rows=list.map(g=>{const r={id:uid(),src:g.src,name:g.name,brand:brandCode(g.parent)?.name||'',category:'',supplier:'',lead:'',pub:false,best:false,files:g.files,thumb:null,err:''};r.on=!bulkSame(r);if(r.on)bulkFill(r);return r});
+  b.rows=list.map(g=>{const r={id:uid(),src:g.src,name:g.name,brand:brandCode(g.parent)?.name||'',category:'',sub:'',supplier:'',lead:'',pub:false,best:false,files:g.files,thumb:null,err:''};r.on=!bulkSame(r);if(r.on)bulkFill(r);return r});
   const had=b.rows.filter(r=>!r.on).length;b.msgOk=had>0;if(had)b.msg=`이미 등록된 상품 ${had.toLocaleString('ko-KR')}개는 선택을 껐어요. 나머지 ${(b.rows.length-had).toLocaleString('ko-KR')}개만 올라가요.`;b.keep=false;
   renderBulk();bulkThumbs(b);
 }
@@ -76,20 +76,22 @@ function bulkModal(){if(!BULK_BUSY&&!(BULK?.keep&&BULK.rows.length))BULK=blankBu
 const bulkRow=id=>BULK.rows.find(r=>r.id===id);
 const bulkVal=(k,v)=>k==='brand'?brandName(v):typeof v==='string'?v.trim():v;
 /* 비어 있는 칸만 위쪽 값으로 채운다 (폴더에서 읽은 브랜드나 직접 고친 값은 그대로) */
-function bulkFill(r){BULK_KEYS.forEach(k=>{if(!r[k])r[k]=BULK.common[k]})}
+function bulkFill(r){BULK_KEYS.forEach(k=>{if(!r[k])r[k]=k==='sub'?subFit(r.category,BULK.common.sub):BULK.common[k]})}
 /* 위쪽 칸을 고치면 선택한 상품 모두에 넣는다. 선택을 바꿔 가며 묶음마다 다른 값을 넣을 수도 있다. */
 function bulkCommon(k,v,inp){
   BULK.common[k]=v=bulkVal(k,v);if(typeof v==='string')inp.value=v;
-  BULK.rows.filter(r=>r.on).forEach(r=>{r[k]=v;bulkSync(r)});
+  if(k==='category'){BULK.common.sub=subFit(v,BULK.common.sub);subSync($('#blkC_sub'),v)}
+  BULK.rows.filter(r=>r.on).forEach(r=>{if(k==='sub'&&v&&!subFit(r.category,v))return; // 그 상세분류가 없는 분류의 상품은 그대로 둔다
+    r[k]=v;if(k==='category')r.sub=subFit(v,r.sub);bulkSync(r)});
 }
 /* 고친 줄과 버튼만 새로 쓴다. 표를 다시 그리면 다음 칸으로 옮기던 커서나 [등록] 클릭이 사라진다. */
 function bulkSet(id,k,v){
-  const r=bulkRow(id);r[k]=bulkVal(k,v);if(k==='on'&&v)bulkFill(r);bulkSync(r);
+  const r=bulkRow(id);r[k]=bulkVal(k,v);if(k==='category')r.sub=subFit(r.category,r.sub);if(k==='on'&&v)bulkFill(r);bulkSync(r);
   const n=bulkCount(),go=$('#blkGo');go.textContent=`${n}개 상품 등록`;go.disabled=!n;$('#blkAll').checked=n===BULK.rows.length;
 }
 function bulkSync(r){
   const tr=$('#blkR_'+r.id);if(!tr)return;tr.classList.toggle('off',!r.on);
-  tr.querySelectorAll('[data-k]').forEach(el=>{const v=r[el.dataset.k];if(el.type==='checkbox')el.checked=!!v;else if(el.value!==v)el.value=v});
+  tr.querySelectorAll('[data-k]').forEach(el=>{const v=r[el.dataset.k];if(el.dataset.k==='sub')subSync(el,r.category,v);else if(el.type==='checkbox')el.checked=!!v;else if(el.value!==v)el.value=v});
   $('#blkN_'+r.id).innerHTML=bulkNote(r);
 }
 const bulkCount=()=>BULK.rows.filter(r=>r.on).length;
@@ -113,16 +115,16 @@ function renderBulk(){
   <div class="hint">사진은 상품마다 ${PHOTO_MAX}장까지, 파일 이름 순서로 올라가고 첫 장이 대표 사진이 돼요. 브랜드 이름 폴더 안에 상품 폴더를 넣으면 브랜드도 채워져요.</div>`}
   ${b.msg?`<p class="${b.msgOk?'pos':'neg'}">${esc(b.msg)}</p>`:''}
   ${b.rows.length?`<div class="blk-bar"><b>선택한 상품에 한꺼번에 넣기</b><div class="blk-common">
-   ${top('brand','브랜드','목록에서 고르기','dlBrands')}${top('category','분류','의류, 가방...','dlCategories')}${top('supplier','공급처','','dlSuppliers')}${top('lead','예상 납기 (고객 화면에는 안 보임)','예: 2~3주')}
+   ${top('brand','브랜드','목록에서 고르기','dlBrands')}${top('category','분류','의류, 가방...','dlCategories')}<label class="f">상세분류<select id="blkC_sub" onchange="bulkCommon('sub',this.value,this)" ${dis||(subNames(c.category).length?'':'disabled')}>${subOptions(c.category,c.sub)}</select></label>${top('supplier','공급처','','dlSuppliers')}${top('lead','예상 납기 (고객 화면에는 안 보임)','예: 2~3주')}
    <label class="row"><input type="checkbox" id="blkC_pub" ${c.pub?'checked':''} onchange="bulkCommon('pub',this.checked,this)" ${dis}> 고객에게 공개</label>
    <label class="row"><input type="checkbox" id="blkC_best" ${c.best?'checked':''} onchange="bulkCommon('best',this.checked,this)" ${dis}> 베스트</label></div></div>
   ${b.rows.some(r=>hasTail(r.name))?`<div class="row" style="margin-top:14px"><button class="sm" onclick="bulkTail()" ${dis}>이름 끝 괄호 숫자 빼기</button><span class="small muted">예: 티셔츠(1) → 티셔츠</span></div>`:''}
   ${b.loose?`<div class="hint">상품 폴더에 들어 있지 않은 사진 ${b.loose}장은 뺐어요.</div>`:''}
-  <div class="grid-wrap" style="margin-top:18px"><table class="grid blk-grid"><thead><tr><th style="width:40px"><input type="checkbox" id="blkAll" aria-label="모두 선택" ${n===b.rows.length?'checked':''} onchange="bulkAll(this.checked)" ${dis}></th><th style="width:76px">대표 사진</th><th>품목명</th><th style="width:150px">브랜드</th><th style="width:110px">분류</th><th style="width:140px">공급처</th><th style="width:110px">예상 납기</th><th style="width:60px">공개</th><th style="width:66px">베스트</th><th class="n" style="width:56px">사진</th></tr></thead><tbody>
+  <div class="grid-wrap" style="margin-top:18px"><table class="grid blk-grid"><thead><tr><th style="width:40px"><input type="checkbox" id="blkAll" aria-label="모두 선택" ${n===b.rows.length?'checked':''} onchange="bulkAll(this.checked)" ${dis}></th><th style="width:76px">대표 사진</th><th>품목명</th><th style="width:150px">브랜드</th><th style="width:110px">분류</th><th style="width:124px">상세분류</th><th style="width:140px">공급처</th><th style="width:110px">예상 납기</th><th style="width:60px">공개</th><th style="width:66px">베스트</th><th class="n" style="width:56px">사진</th></tr></thead><tbody>
   ${b.rows.map(r=>`<tr id="blkR_${r.id}" class="${r.on?'':'off'}"><td>${chk(r,'on','등록')}</td>
     <td><div class="blk-th" id="blkT_${r.id}">${bulkThumb(r)}</div></td>
     <td>${inp(r,'name','품목명')}<div class="blk-note" id="blkN_${r.id}">${bulkNote(r)}</div></td>
-    <td>${inp(r,'brand','브랜드','dlBrands')}</td><td>${inp(r,'category','분류','dlCategories')}</td><td>${inp(r,'supplier','공급처','dlSuppliers')}</td><td>${inp(r,'lead','예상 납기')}</td>
+    <td>${inp(r,'brand','브랜드','dlBrands')}</td><td>${inp(r,'category','분류','dlCategories')}</td><td><select data-k="sub" aria-label="상세분류" onchange="bulkSet('${r.id}','sub',this.value)" ${dis||(subNames(r.category).length?'':'disabled')}>${subOptions(r.category,r.sub)}</select></td><td>${inp(r,'supplier','공급처','dlSuppliers')}</td><td>${inp(r,'lead','예상 납기')}</td>
     <td>${chk(r,'pub','고객에게 공개')}</td><td>${chk(r,'best','베스트')}</td><td class="n">${r.files.length}장</td></tr>`).join('')}</tbody></table></div>
   ${BULK_BUSY?'<div class="hint">이 창을 닫고 다른 화면을 봐도 계속 올라가요. 브라우저나 PC를 끄면 멈추지만, 끝난 상품은 저장돼요. 다음에 같은 폴더를 다시 고르면 나머지부터 올려요.</div>':''}
   <div class="hint">기본 원가와 메모는 등록한 뒤 품목마다 넣을 수 있어요.</div>`:''}
@@ -171,7 +173,7 @@ async function bulkSave(){
       fails=0;
       if(!photos.length){r.err='사진을 열 수 없어요. JPG나 PNG로 바꿔 주세요.';lost++;continue}
       skipped+=bad.length;
-      const item={id:r.id,createdAt:todayStr(),src:r.src,name:r.name,brand:r.brand,category:r.category,cost:0,supplier:r.supplier,memo:'',auto:false,pub:r.pub?'Y':'N',lead:r.lead,pubDesc:'',photos,...(r.pub?{pubAt:nowStamp()}:{}),best:r.best?'Y':'N',...(r.best?{bestAt:nowStamp()}:{})};
+      const item={id:r.id,createdAt:todayStr(),src:r.src,name:r.name,brand:r.brand,category:r.category,sub:r.sub,cost:0,supplier:r.supplier,memo:'',auto:false,pub:r.pub?'Y':'N',lead:r.lead,pubDesc:'',photos,...(r.pub?{pubAt:nowStamp()}:{}),best:r.best?'Y':'N',...(r.best?{bestAt:nowStamp()}:{})};
       ready.push({r,item});bulkLogAdd(item);show();
       if(!flushing&&Date.now()>again&&(ready.length>=BULK_T.every||Date.now()-last>BULK_T.ms))await flush();
     }
