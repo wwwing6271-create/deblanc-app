@@ -51,8 +51,10 @@ nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--ink);font-weight:60
 .find{flex:1 1 0;display:flex;gap:10px;min-width:0}.find label{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:54px;padding:0 16px;border:1px solid var(--sand2);border-radius:3px;background:var(--surface);color:var(--ink2)}.find label:focus-within{border-color:var(--ink);color:var(--ink)}
 .find svg{flex:none}.find input{height:50px;padding:0;border:0;background:none;outline:0}.find input::placeholder{color:var(--ink2);opacity:1}.find .btn{flex:none;min-width:104px}
 .cnt{display:flex;align-items:center;gap:16px;padding-bottom:16px}.cnt[hidden]{display:none}
-/* 정렬 */
-.sorts{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:18px}.sorts button{min-height:44px;padding:0;border:0;background:none;color:var(--ink2);white-space:nowrap;text-underline-offset:8px}.sorts button:hover{color:var(--ink)}.sorts [aria-pressed=true]{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:var(--gold);text-decoration-thickness:2px}
+/* 보는 방식(브랜드별, 전체)과 정렬 */
+.look{display:flex;flex-wrap:wrap;align-items:center;gap:8px 32px;margin-bottom:26px}
+.views{display:flex}.views button{min-height:44px;padding:0 18px;border:1px solid var(--sand2);background:none;color:var(--ink2);white-space:nowrap}.views button:first-child{border-radius:3px 0 0 3px}.views button:last-child{margin-left:-1px;border-radius:0 3px 3px 0}.views button:hover{color:var(--ink)}.views [aria-pressed=true]{position:relative;z-index:1;border-color:var(--ink);background:var(--surface);color:var(--ink);font-weight:600}
+.sorts{display:flex;flex-wrap:wrap;gap:0 24px}.sorts button{min-height:44px;padding:0;border:0;background:none;color:var(--ink2);white-space:nowrap;text-underline-offset:8px}.sorts button:hover{color:var(--ink)}.sorts [aria-pressed=true]{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:var(--gold);text-decoration-thickness:2px}
 .back{min-height:44px;padding:0;border:0;background:none;color:var(--ink);text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:6px}
 #list{--cols:6;padding-bottom:88px} /* 한 줄의 개수. 쪽을 나눌 때도 이 값을 읽는다 */
 .grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:44px 20px}
@@ -155,7 +157,7 @@ header .wrap{grid-template-columns:minmax(0,1fr);gap:0;padding-block:10px 12px}h
 .sl.nomo.plain{display:flex;flex-direction:column;justify-content:center;background:var(--sand)}.sl.nomo.plain.light{background:var(--ink)}.nomo.plain img{aspect-ratio:auto}
 .duo .wrap{grid-template-columns:minmax(0,1fr);gap:32px}.duo .wrap>div+div{border-left:0;border-top:1px solid var(--sand2);padding:32px 0 0}.duo .wrap>div:first-child{padding:0}
 .ask{background-image:none}.ask .wrap{padding-block:32px}
-.tools{display:contents}.sel{padding-top:18px;flex-wrap:wrap}#sub{flex-basis:100%}.find{position:sticky;top:0;z-index:5;margin:0 calc(-1*var(--px)) 10px;padding:10px var(--px);background:var(--bg)}.sel select,.find label{height:50px}.find .btn{min-width:72px;padding:0 16px}#fresh .best:empty{min-height:400px}.cnt{gap:12px}.sorts{justify-content:space-between;gap:0 8px;font-size:15px}.bt-hd .more{grid-row:3;grid-column:1/-1;margin-top:0;min-height:40px}
+.tools{display:contents}.sel{padding-top:18px;flex-wrap:wrap}#sub{flex-basis:100%}.find{position:sticky;top:0;z-index:5;margin:0 calc(-1*var(--px)) 10px;padding:10px var(--px);background:var(--bg)}.sel select,.find label{height:50px}.find .btn{min-width:72px;padding:0 16px}#fresh .best:empty{min-height:400px}.cnt{gap:12px}.look{display:grid;gap:6px;margin-bottom:18px}.views button{flex:1 1 0;padding:0 8px}.sorts{justify-content:space-between;gap:0 8px;font-size:15px}.bt-hd .more{grid-row:3;grid-column:1/-1;margin-top:0;min-height:40px}
 .logs{grid-template-columns:minmax(0,1fr)}.log li{grid-template-columns:86px 14px minmax(0,1fr);gap:8px}.dt{grid-template-columns:minmax(0,1fr)}#big :is(svg,img){max-height:280px}
 .stops{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
