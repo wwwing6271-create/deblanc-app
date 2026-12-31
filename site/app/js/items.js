@@ -7,7 +7,7 @@ const photoUrl=p=>/^data:/.test(p)?p:`${CONFIG.SUPABASE_URL}/storage/v1/object/p
 const thumbUrl=p=>photoUrl(p.replace(/_t\.jpg$/,'_s.jpg'));
 function renderPhotos(){
   const el=$('#iPhotos');if(!el)return;
-  el.innerHTML=ITEM_PHOTOS.map((p,i)=>`<div class="ph"><img src="${esc(thumbUrl(p))}" alt="사진 ${i+1}" loading="lazy">
+  el.innerHTML=ITEM_PHOTOS.map((p,i)=>`<div class="ph"><button type="button" class="ph-open" onclick="photoZoom(ITEM_PHOTOS,${i},$('#iName')?.value)" aria-label="사진 ${i+1} 크게 보기"><img src="${esc(thumbUrl(p))}" alt="" loading="lazy"></button>
     <div class="row">${i?`<button class="sm" onclick="ITEM_PHOTOS.unshift(ITEM_PHOTOS.splice(${i},1)[0]);renderPhotos()">대표로</button>`:'<span class="small muted">대표 사진</span>'}<button class="sm danger" onclick="ITEM_PHOTOS.splice(${i},1);renderPhotos()">빼기</button></div></div>`).join('')
     +(ITEM_PHOTOS.length<PHOTO_MAX?`<label class="btn"><span id="iProg">${PHOTO_BUSY?'올리는 중...':'+ 사진 추가'}</span><input type="file" id="iFile" accept="image/*" multiple style="display:none" onchange="addPhotos(this.files)" ${PHOTO_BUSY?'disabled':''}></label>`:'');
 }

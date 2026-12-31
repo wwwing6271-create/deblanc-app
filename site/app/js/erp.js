@@ -284,13 +284,14 @@ function renderItems(){
       empty:idle&&DB.items.length?`등록된 품목 <b>${DB.items.length.toLocaleString('ko-KR')}</b>개<br>브랜드나 품목명을 넣고 [조회]를 누르면 여기에 나와요. 조건 없이 [조회]를 누르면 전체가 나와요.`:DB.items.length?'조건에 맞는 품목이 없습니다.':'아직 품목이 없습니다. 직접 등록하거나, 수주를 입력하면 자동으로 등록돼요.'}));
   bindGrid('items');
 }
+const itemZoom=(id,n)=>{const i=DB.items.find(x=>x.id===id);if(i)photoZoom(i.photos,n,itemLabel(i))};
 function itemDetail(id){
   const i=DB.items.find(x=>x.id===id);if(!i)return;const st=itemStats(id),odd=itemOdd(i),oddNames=[...new Set(odd.map(l=>lineNm(l)))];
   const hist=[];DB.orders.forEach(o=>o.lines.forEach(l=>{if(l.itemId===id)hist.push({o,l})}));
   hist.sort((a,b)=>b.o.date.localeCompare(a.o.date));
   openModal(`<h2>품목 상세 · ${esc(itemLabel(i))} <button onclick="closeModal()">닫기</button></h2>
   ${detailGrid([['브랜드',esc(i.brand)],['품목명',esc(i.name)],['옵션 이름',esc(optName(i))],['분류',esc(catText(i))],['공급처',esc(i.supplier)],['기본 원가',won(i.cost)],['등록',[i.createdAt?fmtDate(i.createdAt):'',i.auto?'수주에서 자동 등록':'직접 등록'].filter(Boolean).join(' · ')],['메모',esc(i.memo)],['고객 공개',i.pub==='Y'?'공개':'비공개'],['베스트',i.best==='Y'?'베스트':''],['하트',likeText(id)],['예상 납기',esc(i.lead)],['고객용 설명',esc(i.pubDesc)]])}
-  ${i.photos?.length?`<div class="photos">${i.photos.map(p=>`<div class="ph"><a href="${esc(photoUrl(p))}" target="_blank" rel="noopener"><img src="${esc(thumbUrl(p))}" alt="품목 사진" loading="lazy"></a></div>`).join('')}</div>`:''}
+  ${i.photos?.length?`<div class="photos">${i.photos.map((p,n)=>`<div class="ph"><button type="button" class="ph-open" onclick="itemZoom('${id}',${n})" aria-label="사진 ${n+1} 크게 보기"><img src="${esc(thumbUrl(p))}" alt="" loading="lazy"></button></div>`).join('')}</div>`:''}
   <div class="mini-kpis"><div><span>판매 수량</span><b>${st.qty}개</b></div><div><span>누적 판매액</span><b>${won(st.sales)}</b></div><div><span>누적 이익</span><b>${won(st.sales-st.cost)}</b></div><div><span>실제 평균 마진</span><b>${pct(st.sales-st.cost,st.sales)}</b></div></div>
   <h3>판매 내역 <span class="muted small">행을 ${IS_TOUCH?'누르면':'더블클릭하면'} 수주 상세</span></h3>
   ${hist.length?`<div class="grid-wrap short"><table class="grid"><thead><tr><th>주문일</th><th>고객</th><th class="n">수량</th><th class="n">원가</th><th class="n">판매가</th><th class="n">이익</th><th>진행상황</th></tr></thead><tbody>

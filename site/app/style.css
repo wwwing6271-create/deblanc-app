@@ -510,6 +510,18 @@ body.jv-open .jv-panel{transform:none}
 /* ---------- 품목 사진 ---------- */
 .photos{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0;align-items:flex-start}
 .photos .ph img{display:block;width:120px;height:120px;object-fit:cover;border:1px solid var(--line);margin-bottom:6px}
+.photos .ph .ph-open{display:block;padding:0;border:0;border-radius:0;background:none;cursor:zoom-in}.photos .ph .ph-open:hover img{border-color:var(--gold)}
+/* 사진 크게 보기 (고객 사이트와 같은 모양) */
+#zoom{box-sizing:border-box;width:min(1100px,calc(100vw - 48px));height:calc(100dvh - 48px);max-width:none;max-height:none;padding:0;border:0;border-radius:var(--radius);background:var(--surface);color:var(--text);overflow:hidden}
+#zoom[open]{display:flex;flex-direction:column}#zoom::backdrop{background:rgba(31,29,26,.7)}#zoom [hidden]{display:none}
+.zt{display:flex;align-items:center;gap:12px;padding:8px 10px 8px 20px;border-bottom:1px solid var(--line)}
+.zt p{flex:1;min-width:0;display:flex;gap:12px;align-items:baseline;margin:0}.zt b{font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.zt span{flex:none;color:var(--text2)}.zt button{flex:none}
+.zb{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.92)}.zb:hover{color:var(--gold-text)}
+.zw{position:relative;flex:1;min-height:0;background:#efe9df}
+.zv{position:absolute;inset:0;display:grid;overflow:hidden;overscroll-behavior:contain}.zv.on{overflow:auto}
+.zv img{display:block;margin:auto;max-width:none;cursor:zoom-in}.zv.on img{cursor:grab}.zv.on:active img{cursor:grabbing}.zv p{margin:auto;padding:20px;text-align:center}
+.zw .zb{position:absolute;top:50%;margin-top:-22px;box-shadow:0 1px 6px rgba(31,29,26,.18)}.zw .prev{left:12px}.zw .next{right:12px}
+@media(max-width:640px){#zoom{width:100vw;height:100dvh;border-radius:0}.zt{padding-left:16px}}
 .photos .ph .row{gap:6px;justify-content:space-between;min-height:28px}
 
 /* 폴더째 등록 */

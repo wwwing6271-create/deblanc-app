@@ -30,7 +30,7 @@ const HEART='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
 let LIKE=null,VISITOR='';const LIKING=new Set();
 try{VISITOR=localStorage.getItem('dbl_visitor')||''}catch(e){}
 async function loadLikes(){
-  try{const r=await rpc('shop_likes',{p_visitor:VISITOR||null});LIKE={n:r.counts,mine:new Set(r.mine)};if(!$('#sort [value=like]'))$('#sort').add(new Option('좋아요순','like'),1);hearts()}catch(e){}
+  try{const r=await rpc('shop_likes',{p_visitor:VISITOR||null});LIKE={n:r.counts,mine:new Set(r.mine)};drawSorts();hearts()}catch(e){}
 }
 const heartBtn=p=>`<button class="hrt" data-like="${esc(p.id)}" hidden></button>`;
 function hearts(root=document){ // 화면에 있는 하트 버튼을 지금 숫자로 맞춘다
@@ -148,7 +148,14 @@ document.addEventListener('pointerover',e=>{
   },90);
 });
 document.addEventListener('pointerdown',e=>{const b=e.target.closest?.('[data-item],[data-opt]'),p=b&&itemOf(b.dataset.item||b.dataset.opt);if(p)photosOf(p).catch(()=>{})},{passive:true});
-$('#sort').innerHTML='<option value="new">최근 등록순</option><option value="name">이름순</option>';
+/* 정렬: 첫 화면에서도 보이고, 누르면 그 순서로 전체 목록이 나온다. 좋아요순은 하트를 받은 뒤에만 보인다 */
+const SORTS=[['new','최근 등록순'],['like','좋아요순'],['best','베스트순'],['name','이름순']];
+function drawSorts(){
+  const el=$('#sorts'),l=SORTS.filter(([k])=>k!=='like'||LIKE);
+  if(el.children.length!==l.length)el.innerHTML=l.map(([k,t])=>`<button data-sort="${k}">${t}</button>`).join('');
+  el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sort===F.sort));
+}
+drawSorts();
 $('#brand').innerHTML='<option value="">모든 브랜드</option>';$('#cat').innerHTML='<option value="전체">모든 분류</option>';
 /* 카드 사진 아래쪽에 다른 옵션의 작은 사진과 개수 */
 const optMark=p=>{const o=optsOf(p);return o.length<2?'':`<span class="ops">${o.filter(x=>x!==p&&x.photos[0]).slice(0,3).map(x=>`<img src="${esc(small(x.photos[0]))}" data-full="${esc(photo(x.photos[0]))}" alt="" loading="lazy">`).join('')}<i>${num(o.length)}가지</i></span>`};
@@ -204,17 +211,19 @@ function find(){
   if(F.sub&&!subsOf(F.cat).includes(F.sub))F.sub=''; // 그 사이 없어진 상세분류면 분류 전체를 보인다
   // 검색 칸은 조건이 실제로 바뀌었을 때만 맞춘다. 손님이 고르는 중에 목록이 새로 와도 지워지지 않게
   const now=condKey();
-  if(now!==F.shown){F.shown=now;$('#brand').value=F.brand;$('#cat').value=F.cat;fillSub();$('#sub').value=F.sub;$('#sort').value=F.sort;$('#q').value=F.q}
+  if(now!==F.shown){F.shown=now;$('#brand').value=F.brand;$('#cat').value=F.cat;fillSub();$('#sub').value=F.sub;$('#q').value=F.q}
+  drawSorts();$('#sorts').hidden=!CAT.items.length;
   if(home)return drawHome();
   const w=F.q.toLowerCase().split(/\s+/).filter(Boolean);
   const all=CAT.items.filter(p=>(F.cat==='전체'||p.category===F.cat)&&(!F.sub||p.sub===F.sub)&&(!F.brand||p.brand===F.brand)&&w.every(x=>`${brandText(p.brand,BI)} ${p.name} ${p.category} ${p.sub||''} ${p.desc}`.toLowerCase().includes(x)));
   if(F.sort==='name')all.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
   if(F.sort==='like')all.sort((a,b)=>(LIKE.n[b.id]||0)-(LIKE.n[a.id]||0)); // 하트 수가 같으면 최근 등록순 그대로
+  if(F.sort==='best'){const at=new Map(BEST.map((id,i)=>[id,i])),n=p=>at.get(p.id)??BEST.length;all.sort((a,b)=>n(a)-n(b))} // 베스트가 먼저, 나머지는 최근 등록순 그대로
   const l=once(all);
   const key=condKey();if(key!==F.key){F.key=key;F.page=1} // 조건이 바뀌면 첫 쪽부터
   const size=cols()*ROWS,n=Math.max(1,Math.ceil(l.length/size));F.page=Math.min(F.page,n);F.size=size;
-  // 베스트: 고른 분류와 브랜드 안에서만. 글자로 찾을 때는 브랜드 이름으로 찾은 경우에만 보인다. 둘째 쪽부터는 목록만
-  const best=F.page>1?[]:once(all.filter(p=>BEST.includes(p.id)&&w.every(x=>brandText(p.brand,BI).toLowerCase().includes(x))).sort((a,b)=>BEST.indexOf(a.id)-BEST.indexOf(b.id)));
+  // 베스트: 고른 분류와 브랜드 안에서만. 글자로 찾을 때는 브랜드 이름으로 찾은 경우에만 보인다. 둘째 쪽부터와 베스트순에서는 목록만
+  const best=F.page>1||F.sort==='best'?[]:once(all.filter(p=>BEST.includes(p.id)&&w.every(x=>brandText(p.brand,BI).toLowerCase().includes(x))).sort((a,b)=>BEST.indexOf(a.id)-BEST.indexOf(b.id)));
   const one=F.brand||(w.length&&new Set(best.map(p=>p.brand)).size===1?best[0].brand:'');
   showBest(best,one||F.sub||(F.cat==='전체'?'':F.cat));
   $('#count').textContent=CAT.items.length?`제품 ${l.length.toLocaleString('ko-KR')}개${n>1?` 중 ${((F.page-1)*size+1).toLocaleString('ko-KR')}~${Math.min(l.length,F.page*size).toLocaleString('ko-KR')}번째`:''}`:'';
@@ -545,9 +554,10 @@ function land(){if(!WANT||!CAT)return;const y=WANT;scrollTo(0,y);if(Math.abs(scr
 
 /* ---------- 공통 ---------- */
 /* [검색]이나 엔터를 눌러야 찾는다. 조건 없이 누르면 전체 목록을 보인다 */
+const readForm=()=>Object.assign(F,{brand:$('#brand').value,cat:$('#cat').value||'전체',sub:$('#sub').value,q:$('#q').value.trim(),page:1,all:true});
 $('#sf').addEventListener('submit',e=>{
   e.preventDefault(); // 목록이 아직 안 왔으면 조건을 적어 두었다가 오는 대로 보인다
-  save();Object.assign(F,{brand:$('#brand').value,cat:$('#cat').value||'전체',sub:$('#sub').value,q:$('#q').value.trim(),page:1,all:true});
+  save();readForm();
   document.activeElement?.id==='q'&&$('#q').blur(); // 휴대폰 자판을 내려 결과가 보이게
   find();push('#find');toList();
 });
@@ -559,7 +569,6 @@ function toList(){
 }
 /* 화면 폭이 바뀌어 한 줄의 개수가 달라지면, 보던 제품이 있는 쪽으로 다시 나눈다 */
 addEventListener('resize',()=>{const s=cols()*ROWS;if(CAT&&F.size&&s!==F.size){F.page=Math.floor((F.page-1)*F.size/s)+1;find()}});
-$('#sort').addEventListener('change',e=>{save();F.sort=e.target.value;F.all=true;find();push('#find');toList()});
 document.addEventListener('click',e=>{
   if(e.target===$('#dlg'))return $('#dlg').close();
   if(e.target===$('#bag'))return $('#bag').close();
@@ -576,6 +585,7 @@ document.addEventListener('click',e=>{
     push(h,h==='#order'&&RES?1:0);route();
   }
   else if(d.br!=null){save();F.brand=d.br;F.all=true;find();push('#find');$('#listTop').scrollIntoView()}
+  else if(d.sort!=null){save();readForm();F.sort=d.sort;find();push('#find');toList();$(`#sorts [data-sort=${d.sort}]`)?.focus({preventScroll:true})} // 골라 둔 브랜드와 분류도 함께 적용한다
   else if(b.id==='goHome'){save();toHome();find();push('#find');$('#listTop').scrollIntoView()}
   else if(d.page!=null){save();F.page=+d.page;find();push('#find');toList();$('.pages [aria-current]')?.focus({preventScroll:true})}
   else if(d.item!=null)win('dlg',d.item);
