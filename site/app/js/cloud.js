@@ -252,7 +252,7 @@ function saveWhy(m=CLOUD.error){
 }
 function renderCloudNote(){
   const el=$('#fileNote');if(!el)return;
-  if(CLOUD.error)el.innerHTML=`<button class="sm danger" title="${esc(saveWhy())}" onclick="pushData()">저장 실패 · 다시 시도</button>`;
+  if(CLOUD.error)el.innerHTML=`<button class="sm danger" onclick="pushData()">저장 실패 · 다시 시도</button><div class="acct">${esc(saveWhy())}. 다시 시도를 누르기 전에는 창을 닫지 마세요.</div>`;
   else if(CLOUD.saving||CLOUD.pending)el.innerHTML='<span class="cloud-st">저장 중…</span>';
   else if(CLOUD.lastSaved)el.innerHTML=`<span class="cloud-st ok">클라우드에 저장됨 · ${CLOUD.lastSaved.toTimeString().slice(0,5)}</span>`;
   else el.innerHTML='<span class="cloud-st ok">클라우드 연결됨</span>';
