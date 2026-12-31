@@ -26,11 +26,11 @@ const ASK_NONE='목록에 없는 제품 문의',ASK_GONE='영구 삭제된 품�
 const askName=id=>{const i=askItem(id);return i?[itemLabel(i),optName(i)].filter(Boolean).join(' '):ASK_GONE};
 const askNames=r=>r.i.length?askName(r.i[0])+(r.i.length>1?` 외 ${r.i.length-1}개`:''):ASK_NONE;
 /* 브랜드, 품목명, 분류, 상세분류 조건에 맞는 상품만 남긴다. 조건이 있으면 맞는 상품이 하나도 없는 문의는 빠진다 */
-function askRows(){
-  if(!SA.brand&&!SA.name&&!SA.category&&!SA.sub)return ASKS.rows;
+function askRows(rows=ASKS.rows){
+  if(!SA.brand&&!SA.name&&!SA.category&&!SA.sub)return rows;
   const bi=brandIndex(codeList('brand')),memo=new Map();
   const ok=id=>{if(!memo.has(id)){const i=askItem(id);memo.set(id,!!i&&brandHas(i.brand,SA.brand,bi)&&has(i.name,SA.name)&&has(i.category,SA.category)&&(!SA.sub||(SA.sub==='-'?!i.sub:i.sub===SA.sub)))}return memo.get(id)};
-  return ASKS.rows.map(r=>({...r,i:r.i.filter(ok)})).filter(r=>r.i.length);
+  return rows.map(r=>({...r,i:r.i.filter(ok)})).filter(r=>r.i.length);
 }
 /* 제품마다 문의 수, 문의한 사람 수, 마지막으로 문의한 날. 많이 문의한 것부터 */
 function askByItem(rows){
@@ -79,7 +79,7 @@ const ASK_ITEM={k:'name',label:'품목명',render:r=>`<b>${esc(r.name)}</b>${r._
 function renderAsks(){loadAsks();drawAsks()}
 function drawAsks(){
   const wrap=document.querySelector('.ask-mc'),keep=wrap?.scrollLeft;
-  const top=`<div class="toolbar"><h2>상품 문의</h2><span class="muted small">고객용 사이트에서 문의하기를 누른 기록</span></div>${searchPanel('asks',SA_FIELDS(),SA)}`;
+  const top=`<div class="toolbar"><h2>상품 문의</h2><span class="muted small">고객용 사이트에서 문의하기를 누른 기록</span>${ASKS?.since?'<div class="grow"></div><button class="ai-btn" onclick="aiBrief(\'asks\')">AI 브리핑</button>':''}</div>${searchPanel('asks',SA_FIELDS(),SA)}`;
   const note=t=>{$('#main').innerHTML=`${top}<div class="card"><div class="empty">${t}</div></div>`};
   if(!ASKS)return note(ASKS_ERR==='setup'?'아직 문의 기록이 켜지지 않았어요. 문의 기록 설정을 Supabase에서 한 번 실행하면 그때부터 쌓여요.':ASKS_ERR?'문의 기록을 불러오지 못했어요. <button class="sm" onclick="loadAsks(true);drawAsks()">다시 시도</button>':'불러오는 중이에요.');
   if(!ASKS.since)return note('아직 문의가 없어요. 고객이 문의하기를 누르면 여기에 나와요.');
@@ -113,8 +113,33 @@ function drawAsks(){
   bindDash('askRoot');bindGrid(id);
   const w=document.querySelector('.ask-mc');if(w)w.scrollLeft=keep??w.scrollWidth;
 }
+/* AI 브리핑에 보낼 집계. 조회조건에 맞는 문의만 담고, 문의한 사람은 몇 명인지만 보낸다(번호도 보내지 않는다).
+   바로 앞의 같은 길이 기간을 함께 읽어 견준다. 그 기간에 기록이 다 있지 않으면 견주지 않는다고 적는다. */
+async function asksPayload(){
+  const t=todayStr(),since=ASKS.since,to=SA.dateTo&&SA.dateTo<t?SA.dateTo:t,from=[SA.dateFrom||since,since].sort()[1],n=daysBetween(from,to)+1,pFrom=dayAdd(from,-n),pTo=dayAdd(from,-1);
+  const rows=askRows();let before=null; // 기다리는 사이 화면의 조건이 바뀌어도 섞이지 않게 먼저 뽑는다
+  if(n>0&&since<=pFrom){
+    const r=PREVIEW?{data:askSample(pFrom,pTo)}:await SB.rpc('ask_stats',{p_from:pFrom,p_to:pTo}).then(x=>x,()=>({}));
+    if(r.data)before=askRows(r.data.rows);
+  }
+  const people=l=>new Set(l.map(r=>r.v)).size,items=askByItem(rows),real=items.filter(x=>x._i),was=before&&new Map(askByItem(before).map(x=>[x.id,x.n]));
+  const total=l=>({문의:l.length,문의한사람:people(l),문의한제품수:askByItem(l).filter(x=>x.id!=='none').length,목록에없는제품문의:l.filter(r=>!r.i.length).length});
+  const count=(l,f)=>{const m={};l.forEach(x=>{const k=f(x);m[k]=(m[k]||0)+1});return m};
+  // 여러 상품을 한 번에 문의해도 브랜드와 분류마다 한 건으로 센다
+  const by=f=>Object.entries(count(rows.flatMap(r=>[...new Set(r.i.map(askItem).filter(Boolean).map(f))]),x=>x)).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([이름,문의])=>({이름,문의}));
+  const sold=new Map();DB.orders.filter(o=>!isCancel(o)&&o.date>=from&&o.date<=to).forEach(o=>o.lines.forEach(l=>{if(l.itemId)sold.set(l.itemId,(sold.get(l.itemId)||0)+num(l.qty||1))}));
+  const day=count(rows,r=>r.d),days=[];for(let d=[from,dayAdd(to,1-ASK_CHART)].sort()[1];d<=to;d=dayAdd(d,1))days.push({날짜:d,문의:day[d]||0});
+  return{화면:'상품 문의',
+    안내:"이 자료는 대시보드의 매출이 아니라, 고객이 고객용 사이트에서 '문의하기'를 누른 기록의 집계입니다. 어떤 제품에 관심이 몰리는지, 날짜별 흐름, 문의는 많은데 같은 기간 판매가 없는 제품, 목록에 없는 제품 문의를 중심으로 브리핑하세요. 문의와 판매는 서로 연결된 자료가 아니므로 전환율을 계산하거나 문의한 사람이 샀다고 말하지 마세요. 실제로 카카오톡을 보냈는지는 알 수 없습니다. 건수가 적으면 단정하지 마세요. actions는 재고·공급처 확인, 광고할 제품 고르기, 베스트 지정, 답변 준비처럼 문의에 맞는 일로 쓰세요.",
+    오늘:t,조회조건:{기간:`${from} ~ ${to} (${n}일)`,브랜드:SA.brand||'전체',품목명:SA.name||'전체',분류:SA.category||'전체',상세분류:SA.sub==='-'?'정하지 않은 것':SA.sub||'전체'},기록시작일:since,
+    합계:total(rows),오늘문의:from<=t&&to===t?day[t]||0:'조회 기간에 오늘이 없음',
+    직전기간합계:before?{기간:`${pFrom} ~ ${pTo}`,...total(before)}:'기록이 부족해 견줄 수 없음',
+    일별:days,요일별:count(rows,r=>'일월화수목금토'[new Date(r.d+'T00:00:00').getDay()]),시간대별:count(rows,r=>+r.t.slice(0,2)<12?'오전':+r.t.slice(0,2)<18?'오후':'저녁'),
+    많이문의한제품:real.slice(0,15).map(x=>({이름:askName(x.id),분류:x.category,문의:x.n,문의한사람:x.who.size,...(was?{직전기간문의:was.get(x.id)||0}:{}),같은기간판매수량:sold.get(x.id)||0,지금고객공개:x._i.pub==='Y'&&x._i.deleted!=='Y'?'공개':'비공개',베스트:x._i.best==='Y'?'예':'아니오'})),
+    브랜드별:by(i=>i.brand||'(브랜드 없음)'),분류별:by(i=>catText(i)||'(분류 없음)')};
+}
 /* 미리보기용 지어낸 기록 */
-function askSample(){
+function askSample(from=SA.dateFrom,to=SA.dateTo){
   let s=7;const rnd=()=>(s=s*16807%2147483647)/2147483647,ids=[...DB.items].sort((a,b)=>!!b.photos?.length-!!a.photos?.length).map(i=>i.id),rows=[],since=dayAdd(todayStr(),-40);let id=0;
   for(let d=since;d<=todayStr();d=dayAdd(d,1)){
     const wk=[0,6].includes(new Date(d+'T00:00:00').getDay());let l=[];
@@ -124,5 +149,5 @@ function askSample(){
     }
     l.sort((a,b)=>a.t.localeCompare(b.t)).forEach(r=>rows.unshift({id:++id,...r}));
   }
-  return{since,rows:rows.filter(r=>(!SA.dateFrom||r.d>=SA.dateFrom)&&(!SA.dateTo||r.d<=SA.dateTo))};
+  return{since,rows:rows.filter(r=>(!from||r.d>=from)&&(!to||r.d<=to))};
 }

@@ -1,5 +1,5 @@
 /* ================= AI 브리핑 =================
-   - 대시보드·납기 EWS의 [AI 브리핑] 버튼 → 오른쪽 패널에 Gemini 분석을 보여준다.
+   - 대시보드·납기 EWS·상품 문의의 [AI 브리핑] 버튼 → 오른쪽 패널에 Gemini 분석을 보여준다.
    - 키는 사이트에 없다. Supabase Edge Function(ai-brief)이 서버에서 Gemini를 부른다.
    - 보내는 자료는 집계 숫자뿐: 고객 이름·연락처·주소·SNS 아이디는 보내지 않는다(고객은 '고객1'처럼 번호로).
 */
@@ -45,8 +45,8 @@ function aiPanelShell(kind){
   let p=$('#aiPanel');
   if(!p){p=document.createElement('aside');p.id='aiPanel';p.className='ai-panel';document.body.appendChild(p);
     const bg=document.createElement('div');bg.id='aiBg';bg.className='ai-bg';bg.onclick=closeAI;document.body.appendChild(bg)}
-  const title=kind==='ews'?'납기 EWS':'대시보드';
-  const sub=kind==='ews'?`진행 중인 주문 기준 · ${todayStr()}`:`${(DS_VIEWS.find(v=>v[0]===DS.view)||[])[1]} · ${DS.from} ~ ${DS.to}`;
+  const title={ews:'납기 EWS',asks:'상품 문의'}[kind]||'대시보드';
+  const sub=kind==='asks'?`${SA.dateFrom||'처음'} ~ ${SA.dateTo||'오늘'}`:kind==='ews'?`진행 중인 주문 기준 · ${todayStr()}`:`${(DS_VIEWS.find(v=>v[0]===DS.view)||[])[1]} · ${DS.from} ~ ${DS.to}`;
   p.innerHTML=`<div class="ai-top"><div><span class="ai-chip">AI 브리핑</span><h3>${title}</h3><div class="muted small">${esc(sub)}</div></div>
     <div class="ai-btns"><button class="sm" title="다시 분석" onclick="aiBrief('${kind}',true)">다시 분석</button><button class="sm" onclick="closeAI()">닫기</button></div></div>
     <div class="ai-body" id="aiBody"></div>`;
@@ -59,6 +59,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAI()});
 function aiStats(kind,d){
   const box=(l,v,s='')=>`<div><span>${l}</span><b>${v}</b>${s?`<em>${s}</em>`:''}</div>`;
   if(kind==='ews'){const c=d.건수;return`<div class="ai-stats">${box('지연',c.지연+'건')}${box('임박',c.임박+'건',`${d.임박기준일}일 안`)}${box('안내 필요',c.안내필요+'건')}${box('진행 중',c.진행중+'건')}</div>`}
+  if(kind==='asks'){const c=d.합계,p=d.직전기간합계,top=d.많이문의한제품[0];return`<div class="ai-stats">${box('문의',c.문의+'건',p.기간?`직전 같은 기간 ${p.문의}건`:'')}${box('문의한 사람',c.문의한사람+'명')}${box('문의한 제품',c.문의한제품수+'개',top?`가장 많이: ${esc(top.이름)}`:'')}${box('목록에 없는 제품',c.목록에없는제품문의+'건')}</div>`}
   const a=d.합계,p=d.직전동기간합계;const dl=(x,y)=>y?`${x>=y?'+':''}${((x-y)/Math.abs(y)*100).toFixed(1)}%`:'-';
   return`<div class="ai-stats">${box('판매액',wonShort(a.판매액),`직전 동기간 대비 ${dl(a.판매액,p.판매액)}`)}${box('이익',wonShort(a.이익),`마진 ${a.마진율}%`)}${box('주문',a.주문건수+'건',`직전 ${p.주문건수}건`)}${box('진행 중 지연',d.진행중주문.지연+'건',`임박 ${d.진행중주문.임박}건`)}</div>`;
 }
@@ -70,22 +71,28 @@ function aiResultHtml(r,note){
 }
 function aiSample(kind,d){
   if(kind==='ews'){const c=d.건수;return{title:`지연 ${c.지연}건과 안내 필요 ${c.안내필요}건부터 챙겨야 해요`,summary:[`진행 중인 주문 ${c.진행중}건 중 지연이 ${c.지연}건, ${d.임박기준일}일 안에 납기가 오는 주문이 ${c.임박}건이에요.`,`예상 납기가 약속보다 늦어진 주문이 ${c.납기밀림}건 있어요.`,`납기를 정하지 않은 주문이 ${c.납기미정}건이라 일정 관리가 어려워요.`],actions:['지연 주문 고객에게 오늘 진행상황과 새 예상 납기를 안내하세요.','납기 미정 주문은 공급처에 도착 예정일을 확인해 넣어 주세요.']}}
+  if(kind==='asks'){const c=d.합계,[x,y]=d.많이문의한제품,no=d.많이문의한제품.filter(x=>!x.같은기간판매수량).slice(0,2).map(x=>x.이름);return{title:`문의 ${c.문의}건 중 ${x?.이름||'-'}에 관심이 가장 많아요`,summary:[`${c.문의한사람}명이 제품 ${c.문의한제품수}개를 문의했어요.`,x?`${x.이름} ${x.문의}건${y?`, ${y.이름} ${y.문의}건`:''} 순으로 많아요.`:'',no.length?`${no.join(', ')}은 문의가 있었지만 같은 기간 판매 기록이 없어요.`:'',`목록에 없는 제품을 찾는 문의도 ${c.목록에없는제품문의}건 있었어요.`].filter(Boolean),actions:['문의가 많은 제품은 공급처에 재고와 납기를 먼저 확인해 두세요.','관심이 몰린 제품을 베스트로 지정하거나 광고에 올려 보세요.']}}
   const a=d.합계;return{title:`이 기간 판매액은 ${wonShort(a.판매액)}, 마진은 ${a.마진율}%예요`,summary:[`주문 ${a.주문건수}건, 구매 고객 ${a.구매고객수}명이에요.`,`판매액이 가장 큰 브랜드는 ${d.브랜드별[0]?.이름||'-'}이에요.`,`판매 채널은 ${d.판매채널별[0]?.이름||'-'} 비중이 가장 커요.`],actions:['마진이 낮은 품목의 판매가를 점검해 보세요.','지연·임박 주문은 납기 EWS에서 먼저 안내하세요.']};
 }
 async function aiBrief(kind,force){
   hideTip();
   aiPanelShell(kind);
-  const d=kind==='ews'?ewsPayload():dashPayload();
+  const wait=`<div class="ai-card loading"><div class="ai-title">분석하는 중이에요…</div><div class="sk"></div><div class="sk"></div><div class="sk short"></div></div>`,box=$('#aiBody');
+  let d;
+  if(kind==='asks'){box.innerHTML=wait;d=await asksPayload();if($('#aiBody')!==box)return;
+    if(!d.합계.문의){box.innerHTML='<div class="ai-card"><div class="ai-title">조회한 조건에 맞는 문의가 없어 분석할 것이 없어요.</div></div>';return}}
+  else d=kind==='ews'?ewsPayload():dashPayload();
   const key=kind+JSON.stringify(d);
   const body=$('#aiBody');
   const stats=aiStats(kind,d);
   if(PREVIEW){body.innerHTML=aiResultHtml(aiSample(kind,d),'<b>미리보기용 예시 문장이에요.</b> 실제 사이트에서는 Gemini가 분석해요. ')+stats;return}
   if(!force&&AI_CACHE[key]){body.innerHTML=aiResultHtml(AI_CACHE[key])+stats;return}
-  body.innerHTML=`<div class="ai-card loading"><div class="ai-title">분석하는 중이에요…</div><div class="sk"></div><div class="sk"></div><div class="sk short"></div></div>${stats}`;
+  body.innerHTML=wait+stats;
+  // 서버 기능은 dash와 ews만 안다. 상품 문의는 dash로 보내고, 무슨 자료인지는 자료 안의 '안내'에 적는다(서버에 다시 붙여넣지 않아도 되게)
   try{
     const{data:{session}}=await SB.auth.getSession();
     if(!session){sessionExpired();return}
-    const res=await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/${AI_FN}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token},body:JSON.stringify({kind,data:d})});
+    const res=await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/${AI_FN}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token},body:JSON.stringify({kind:kind==='asks'?'dash':kind,data:d})});
     const r=await res.json().catch(()=>({}));
     if(!res.ok)throw Object.assign(new Error(r.error||r.msg||r.message||String(res.status)),{status:res.status,detail:r.message||''});
     AI_CACHE[key]=r;
