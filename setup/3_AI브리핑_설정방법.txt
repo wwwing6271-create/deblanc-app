@@ -34,3 +34,8 @@ JARVIS에 보내는 자료: 수주(주문번호·날짜·품목·금액·진행�
    - Supabase → Edge Functions → Secrets → 이름 UNIPASS_KEY, 값에 인증키 붙여넣기 → Save
    - rapid-task → [Code] 탭의 내용을 새 index.ts로 바꾸고 [Deploy]
    - 인증키는 채팅·저장소·사이트에 넣지 않습니다. 관세청에는 송장번호만 보냅니다.
+
+6) AI 베스트 추천의 '요즘 유행' 켜기
+   - rapid-task → [Code] 탭의 내용을 새 index.ts로 바꾸고 [Deploy]. 키와 다른 설정은 그대로 둡니다.
+   - 바꾸기 전에도 '사이트 반응'으로 고르는 것은 됩니다.
+   - Gemini에는 브랜드 이름, 품목명, 분류만 보내고, 구글 검색을 한 번에 여러 번 쓸 수 있습니다(검색 요금은 Gemini 요금표 참고).
